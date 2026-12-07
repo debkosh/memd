@@ -11,6 +11,7 @@ import (
 
 	"github.com/debkosh/memd/server/internal/account"
 	"github.com/debkosh/memd/server/internal/logs"
+	"github.com/debkosh/memd/server/internal/pairing"
 )
 
 // Sync buckets (internal/syncbucket serves them at /sync). The dashboard
@@ -209,9 +210,9 @@ type syncExportManifest struct {
 // exportSyncBucket streams everything the server holds for a bucket as JSON
 // lines: a manifest, then each item, still sealed. The token is not in it.
 func (h *Handler) exportSyncBucket(w http.ResponseWriter, r *http.Request, userID, id string) {
-	for _, key := range []string{"user:" + userID, "ip:" + clientIP(r)} {
-		if !h.exportLimiter.allow(key) {
-			tooMany(w, h.exportLimiter.retryIn(key), "export limit reached")
+	for _, key := range []string{"user:" + userID, "ip:" + pairing.ClientIP(r)} {
+		if !h.exportLimiter.Allow(key) {
+			tooMany(w, h.exportLimiter.RetryIn(key), "export limit reached")
 			return
 		}
 	}

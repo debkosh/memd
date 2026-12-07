@@ -23,6 +23,7 @@ import (
 	"github.com/debkosh/memd/server/internal/feature"
 	"github.com/debkosh/memd/server/internal/logs"
 	"github.com/debkosh/memd/server/internal/oidc"
+	"github.com/debkosh/memd/server/internal/pairing"
 	"github.com/debkosh/memd/server/internal/registry"
 	"github.com/debkosh/memd/server/internal/storage"
 )
@@ -55,11 +56,11 @@ type Handler struct {
 	backup BackupController
 	// Phone-app pairing state (see apptokens.go): pending pairing codes are
 	// in-memory only, and the redeem endpoint carries a small per-IP throttle.
-	appPairing    *pairingStore
-	redeemLimiter *ipLimiter
+	appPairing    *pairing.Store[struct{}]
+	redeemLimiter *pairing.Limiter
 	// exportLimiter counts sync bucket exports per IP and per account;
 	// exporting holds the ids of buckets being exported now, one at a time.
-	exportLimiter *ipLimiter
+	exportLimiter *pairing.Limiter
 	exporting     sync.Map
 }
 
@@ -104,9 +105,9 @@ func New(reg *registry.Registry, accounts *account.Store, baseURL string, sessio
 		live:          live,
 		features:      feature.Builtins(),
 		baseURL:       baseURL,
-		appPairing:    newPairingStore(),
-		redeemLimiter: newIPLimiter(redeemAttemptsPerWindow, redeemWindow),
-		exportLimiter: newIPLimiter(syncExportsPerWindow, syncExportWindow),
+		appPairing:    pairing.NewStore[struct{}](pairingCodeTTL),
+		redeemLimiter: pairing.NewLimiter(redeemAttemptsPerWindow, redeemWindow),
+		exportLimiter: pairing.NewLimiter(syncExportsPerWindow, syncExportWindow),
 	}
 }
 

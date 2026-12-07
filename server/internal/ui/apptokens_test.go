@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/debkosh/memd/server/internal/account"
+	"github.com/debkosh/memd/server/internal/pairing"
 )
 
 func TestAppPairRedeemAndSessionFlow(t *testing.T) {
@@ -29,11 +30,11 @@ func TestAppPairRedeemAndSessionFlow(t *testing.T) {
 	}
 
 	code := mintPairCode(t, mux, handler, user)
-	if len(code) != pairingCodeLength {
-		t.Fatalf("code = %q, want %d chars", code, pairingCodeLength)
+	if len(code) != pairing.CodeLength {
+		t.Fatalf("code = %q, want %d chars", code, pairing.CodeLength)
 	}
 	for _, r := range code {
-		if !strings.ContainsRune(pairingCodeAlphabet, r) {
+		if !strings.ContainsRune(pairing.Alphabet, r) {
 			t.Fatalf("code %q holds %q, outside the pairing alphabet", code, r)
 		}
 	}
@@ -140,11 +141,7 @@ func TestAppRedeemRejectsBadExpiredAndReplacedCodes(t *testing.T) {
 	}
 
 	// An expired code is a 401 even though it is still stored.
-	handler.appPairing.mu.Lock()
-	entry := handler.appPairing.byCode[current]
-	entry.expiresAt = time.Now().Add(-time.Second)
-	handler.appPairing.byCode[current] = entry
-	handler.appPairing.mu.Unlock()
+	handler.appPairing.Now = func() time.Time { return time.Now().Add(pairingCodeTTL + time.Second) }
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/app/redeem", bytes.NewBufferString(`{"code":"`+current+`","label":"x"}`)))
 	if rec.Code != http.StatusUnauthorized {

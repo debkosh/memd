@@ -1,17 +1,15 @@
 package ui
 
 import (
-	"crypto/rand"
 	"encoding/json"
 	"errors"
-	"net"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/debkosh/memd/server/internal/account"
 	"github.com/debkosh/memd/server/internal/logs"
+	"github.com/debkosh/memd/server/internal/pairing"
 )
 
 // Phone-app pairing. OIDC accounts cannot use POST /api/auth/login and get
@@ -21,12 +19,7 @@ import (
 // trades that token for a normal session cookie whenever the cookie dies.
 
 const (
-	// A-Z2-9 minus the lookalikes 0/O and 1/I: 32 symbols, so 9 chars carry
-	// 45 bits — far beyond what the 5-minute TTL and per-IP throttle leave
-	// guessable.
-	pairingCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-	pairingCodeLength   = 9
-	pairingCodeTTL      = 5 * time.Minute
+	pairingCodeTTL = 5 * time.Minute
 
 	// Belt and braces on top of single-use + TTL: a small per-IP budget of
 	// redeem attempts.
@@ -35,182 +28,6 @@ const (
 )
 
 var errInvalidPairingCode = errors.New("invalid or expired code")
-
-// pairingStore holds pending pairing codes in memory only: a restart forgets
-// them, which is fine — the dashboard just mints another. One outstanding code
-// per user; minting replaces the previous one.
-type pairingStore struct {
-	mu     sync.Mutex
-	byCode map[string]pairingEntry
-	byUser map[string]string
-	now    func() time.Time
-}
-
-type pairingEntry struct {
-	userID    string
-	expiresAt time.Time
-}
-
-func newPairingStore() *pairingStore {
-	return &pairingStore{
-		byCode: make(map[string]pairingEntry),
-		byUser: make(map[string]string),
-		now:    time.Now,
-	}
-}
-
-func (p *pairingStore) mint(userID string) (code string, expiresAt time.Time, err error) {
-	code, err = newPairingCode()
-	if err != nil {
-		return "", time.Time{}, err
-	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	now := p.now()
-	// Lazy sweep: pending codes are bounded by the user count, so a full pass
-	// on mint stays cheap and keeps abandoned codes from lingering.
-	for c, e := range p.byCode {
-		if now.After(e.expiresAt) {
-			delete(p.byCode, c)
-			if p.byUser[e.userID] == c {
-				delete(p.byUser, e.userID)
-			}
-		}
-	}
-	if prev, ok := p.byUser[userID]; ok {
-		delete(p.byCode, prev)
-	}
-	expiresAt = now.Add(pairingCodeTTL)
-	p.byCode[code] = pairingEntry{userID: userID, expiresAt: expiresAt}
-	p.byUser[userID] = code
-	return code, expiresAt, nil
-}
-
-// redeem consumes a code: valid codes work exactly once.
-func (p *pairingStore) redeem(raw string) (userID string, ok bool) {
-	code := normalizePairingCode(raw)
-	if len(code) != pairingCodeLength {
-		return "", false
-	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	entry, found := p.byCode[code]
-	if !found {
-		return "", false
-	}
-	delete(p.byCode, code)
-	if p.byUser[entry.userID] == code {
-		delete(p.byUser, entry.userID)
-	}
-	if p.now().After(entry.expiresAt) {
-		return "", false
-	}
-	return entry.userID, true
-}
-
-// normalizePairingCode accepts what people type: any case, with or without
-// the display grouping (dashes or spaces).
-func normalizePairingCode(raw string) string {
-	var b strings.Builder
-	for _, r := range strings.ToUpper(strings.TrimSpace(raw)) {
-		if r == '-' || r == ' ' {
-			continue
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
-}
-
-func newPairingCode() (string, error) {
-	raw := make([]byte, pairingCodeLength)
-	if _, err := rand.Read(raw); err != nil {
-		return "", err
-	}
-	out := make([]byte, pairingCodeLength)
-	for i, v := range raw {
-		// len(alphabet) is 32, which divides 256 evenly: no modulo bias.
-		out[i] = pairingCodeAlphabet[int(v)%len(pairingCodeAlphabet)]
-	}
-	return string(out), nil
-}
-
-// ipLimiter is a sliding-window attempt counter per key: an IP for the redeem
-// endpoint, an IP or an account for sync bucket exports.
-type ipLimiter struct {
-	mu     sync.Mutex
-	hits   map[string][]time.Time
-	limit  int
-	window time.Duration
-	now    func() time.Time
-}
-
-func newIPLimiter(limit int, window time.Duration) *ipLimiter {
-	return &ipLimiter{
-		hits:   make(map[string][]time.Time),
-		limit:  limit,
-		window: window,
-		now:    time.Now,
-	}
-}
-
-func (l *ipLimiter) allow(ip string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	now := l.now()
-	cutoff := now.Add(-l.window)
-	// Keep the map bounded: when it grows past a sane size, drop every key
-	// whose window has fully passed.
-	if len(l.hits) > 1024 {
-		for k, ts := range l.hits {
-			if len(ts) == 0 || ts[len(ts)-1].Before(cutoff) {
-				delete(l.hits, k)
-			}
-		}
-	}
-	ts := l.hits[ip]
-	kept := ts[:0]
-	for _, t := range ts {
-		if t.After(cutoff) {
-			kept = append(kept, t)
-		}
-	}
-	if len(kept) >= l.limit {
-		l.hits[ip] = kept
-		return false
-	}
-	l.hits[ip] = append(kept, now)
-	return true
-}
-
-// retryIn is how long until key may try again: until its oldest counted
-// attempt leaves the window.
-func (l *ipLimiter) retryIn(key string) time.Duration {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	ts := l.hits[key]
-	if len(ts) < l.limit {
-		return 0
-	}
-	return max(ts[0].Add(l.window).Sub(l.now()), time.Second)
-}
-
-// clientIP is the throttle key. Behind a reverse proxy every request shares
-// the proxy's RemoteAddr, so the last X-Forwarded-For hop — the one appended
-// by our own proxy — is preferred, mirroring the trust isHTTPS places in
-// X-Forwarded-Proto.
-func clientIP(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		parts := strings.Split(xff, ",")
-		if ip := strings.TrimSpace(parts[len(parts)-1]); ip != "" {
-			return ip
-		}
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
-}
 
 // --- Handlers ---------------------------------------------------------------
 
@@ -225,7 +42,7 @@ func (h *Handler) appPairAPI(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, http.StatusUnauthorized, errors.New("not authenticated"))
 		return
 	}
-	code, expiresAt, err := h.appPairing.mint(user.ID)
+	code, expiresAt, err := h.appPairing.Mint(user.ID, struct{}{})
 	if err != nil {
 		httpErr(w, http.StatusInternalServerError, err)
 		return
@@ -244,7 +61,7 @@ func (h *Handler) appRedeemAPI(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	if !h.redeemLimiter.allow(clientIP(r)) {
+	if !h.redeemLimiter.Allow(pairing.ClientIP(r)) {
 		httpErr(w, http.StatusTooManyRequests, errors.New("too many attempts; try again in a minute"))
 		return
 	}
@@ -256,7 +73,7 @@ func (h *Handler) appRedeemAPI(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, http.StatusBadRequest, err)
 		return
 	}
-	userID, ok := h.appPairing.redeem(body.Code)
+	userID, _, ok := h.appPairing.Redeem(body.Code)
 	if !ok {
 		httpErr(w, http.StatusUnauthorized, errInvalidPairingCode)
 		return
