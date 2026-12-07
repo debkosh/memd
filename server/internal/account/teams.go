@@ -13,10 +13,6 @@ import (
 	"github.com/debkosh/memd/server/internal/token"
 )
 
-func (s *Store) CreateTeamForActor(ctx context.Context, in CreateTeamInput) (Team, error) {
-	return s.CreateTeam(ctx, in)
-}
-
 func (s *Store) TeamByID(ctx context.Context, teamID string) (Team, error) {
 	row := s.db.QueryRowContext(ctx, `
 		SELECT id, name, slug, created_by_user_id, created_at, updated_at
