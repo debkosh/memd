@@ -40,18 +40,18 @@ func (s *SyncStore) StoreID(bucket string) (string, error) {
 		return id, nil
 	}
 	id = server.NewStoreID()
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO sync_stores(bucket, store_id, last_seq) VALUES (?, ?, 0)
-		ON CONFLICT(bucket) DO UPDATE SET store_id = excluded.store_id`, bucket, id); err != nil {
+	if _, err := tx.ExecContext(ctx, setStoreIDSQL, bucket, id); err != nil {
 		return "", err
 	}
 	return id, tx.Commit()
 }
 
+const setStoreIDSQL = `
+	INSERT INTO sync_stores(bucket, store_id, last_seq) VALUES (?, ?, 0)
+	ON CONFLICT(bucket) DO UPDATE SET store_id = excluded.store_id`
+
 func (s *SyncStore) SetStoreID(bucket, id string) error {
-	_, err := s.db.Exec(`
-		INSERT INTO sync_stores(bucket, store_id, last_seq) VALUES (?, ?, 0)
-		ON CONFLICT(bucket) DO UPDATE SET store_id = excluded.store_id`, bucket, id)
+	_, err := s.db.Exec(setStoreIDSQL, bucket, id)
 	return err
 }
 
