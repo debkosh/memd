@@ -472,7 +472,7 @@ involved:
 
 | Host | Placeholder | Serves |
 |------|-------------|--------|
-| the rendezvous host | `<domain>` (memd's existing hostname) | the `/rc` pairing entry point (redirects to the dashboard's termulaa section), `POST /rc/api/tokens`, and the agent's `GET /rc/tunnel` WebSocket — alongside all of memd's normal routes |
+| the rendezvous host | `<domain>` (memd's existing hostname) | the `/rc` pairing entry point (redirects to the dashboard's termulaa section), `POST /rc/api/tokens`, the one-time code pair `POST /rc/api/codes` and `POST /rc/api/redeem`, and the agent's `GET /rc/tunnel` WebSocket — alongside all of memd's normal routes |
 | the view host | `<view-domain>`, e.g. `term.memd.example.com` | every path is proxied to the tunneled terminal |
 
 #### DNS and TLS for the view host
@@ -557,6 +557,16 @@ same `Upgrade`/`Connection` lines as in path mode.
   normal memd login; `https://<domain>/rc` redirects there). In path mode the terminal link is shown right there; in host mode a
   browser is paired via the one-time `/?t=<token>` link, which moves the
   token into an `HttpOnly` cookie.
+- Instead of copying a token, a user can mint a one-time pairing code there
+  (`POST /rc/api/codes`, signed in; body `{"ttl": <days>}`, optional, default
+  365). The machine redeems it itself with `POST /rc/api/redeem`
+  (`{"code": "XXX-XXX-XXX", "label": "<machine>"}`, no login) and gets a
+  tunnel token minted exactly as `/rc/api/tokens` would, for the user who
+  minted the code. Codes are single use, expire after 10 minutes, live only in
+  memory (a restart forgets them), and each user has at most one outstanding
+  code. Redeem is throttled to 10 attempts a minute per client IP (the last
+  `X-Forwarded-For` hop, so the fronting proxy must append it), and every miss
+  answers the same `401 {"error":"invalid or expired code"}`.
 - Tokens are stateless and HMAC-signed; there is no server-side token store.
   Expiry (default 30 days, max 36500) is the retirement mechanism, unless a
   token is minted long enough that it will not retire in practice. Rotating
