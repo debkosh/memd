@@ -143,12 +143,14 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.Handle("/synckosh/assets/", immutable(http.StripPrefix("/synckosh", http.FileServer(http.FS(synckoshFS)))))
 	// History-mode SPA fallbacks: any non-asset, non-API path serves the app's
 	// index.html so deep links and reloads boot the SPA, which then client-routes.
-	mux.HandleFunc("/admin", spaPage(mustReadFile(adminFS, "index.html")))
-	mux.HandleFunc("/admin/", spaPage(mustReadFile(adminFS, "index.html")))
+	adminPage := spaPage(mustReadFile(adminFS, "index.html"))
+	mux.HandleFunc("/admin", adminPage)
+	mux.HandleFunc("/admin/", adminPage)
 	// /synckosh is Project B's sync page: memd's accounts and sync bucket API,
 	// none of the dashboard.
-	mux.HandleFunc("/synckosh", h.synckoshPage(mustReadFile(synckoshFS, "index.html")))
-	mux.HandleFunc("/synckosh/", h.synckoshPage(mustReadFile(synckoshFS, "index.html")))
+	synckoshPage := h.synckoshPage(mustReadFile(synckoshFS, "index.html"))
+	mux.HandleFunc("/synckosh", synckoshPage)
+	mux.HandleFunc("/synckosh/", synckoshPage)
 	mux.HandleFunc("/", spaPage(mustReadFile(dashFS, "index.html")))
 	mux.HandleFunc("/api/session", h.sessionAPI)
 	mux.HandleFunc("/api/auth/login", h.loginAPI)
