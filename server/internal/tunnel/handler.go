@@ -2,6 +2,8 @@ package tunnel
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -12,8 +14,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/gorilla/websocket"
 	"github.com/debkosh/memd/server/internal/logs"
+	"github.com/debkosh/memd/server/internal/pairing"
+	"github.com/gorilla/websocket"
 	"github.com/xtaci/smux"
 )
 
@@ -51,6 +54,11 @@ type Handler struct {
 	auth     UserAuth
 	proxy    *httputil.ReverseProxy
 	upgrader websocket.Upgrader
+	// codes holds pending one-time pairing codes (POST /rc/api/codes), each
+	// remembering the token ttl it will be redeemed for; redeemLimiter
+	// throttles the unauthenticated POST /rc/api/redeem per client IP.
+	codes         *pairing.Store[time.Duration]
+	redeemLimiter *pairing.Limiter
 	// enabled is the runtime switch a super admin flips from the admin
 	// console. While off, every mounted /rc* route answers 404, the viewer
 	// split passes all traffic through untouched, and the hub holds no
@@ -65,11 +73,13 @@ type Handler struct {
 func New(key []byte, viewHost string, auth UserAuth) *Handler {
 	hub := NewHub()
 	h := &Handler{
-		hub:      hub,
-		key:      key,
-		viewHost: viewHost,
-		auth:     auth,
-		proxy:    newProxy(hub),
+		hub:           hub,
+		key:           key,
+		viewHost:      viewHost,
+		auth:          auth,
+		proxy:         newProxy(hub),
+		codes:         pairing.NewStore[time.Duration](pairingCodeTTL),
+		redeemLimiter: pairing.NewLimiter(redeemAttemptsPerWindow, redeemWindow),
 		upgrader: websocket.Upgrader{
 			ReadBufferSize:  32 * 1024,
 			WriteBufferSize: 32 * 1024,
@@ -145,6 +155,8 @@ func (h *Handler) ViewHost() string { return h.viewHost }
 func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("/rc", h.ifEnabled(servePageRedirect))
 	mux.HandleFunc("/rc/api/tokens", h.ifEnabled(h.mintAPI))
+	mux.HandleFunc("/rc/api/codes", h.ifEnabled(h.codesAPI))
+	mux.HandleFunc("/rc/api/redeem", h.ifEnabled(h.redeemAPI))
 	mux.HandleFunc("/rc/api/agents", h.ifEnabled(h.agentsAPI))
 	mux.HandleFunc("/rc/tunnel", h.ifEnabled(h.serveTunnel))
 }
@@ -520,13 +532,19 @@ func (h *Handler) mintAPI(w http.ResponseWriter, r *http.Request) {
 	if len(label) > 64 {
 		label = label[:64]
 	}
-	token, expires, err := MintToken(h.key, user.ID, label, time.Duration(body.TTL)*24*time.Hour)
+	h.mintAndRespond(w, user.ID, label, time.Duration(body.TTL)*24*time.Hour, "minted")
+}
+
+// mintAndRespond mints a token and writes the mint response — shared by the
+// signed-in mint and the code redeem, so both hand out identical tokens.
+func (h *Handler) mintAndRespond(w http.ResponseWriter, userID, label string, ttl time.Duration, how string) {
+	token, expires, err := MintToken(h.key, userID, label, ttl)
 	if err != nil {
 		jsonError(w, http.StatusInternalServerError, "mint failed")
 		return
 	}
-	logs.InfoUser(user.ID, "rc: minted tunnel token for agent %s (%q, expires %s)",
-		shortID(TokenAgentID(token)), label, expires.UTC().Format(time.RFC3339))
+	logs.InfoUser(userID, "rc: %s tunnel token for agent %s (%q, expires %s)",
+		how, shortID(TokenAgentID(token)), label, expires.UTC().Format(time.RFC3339))
 	resp := map[string]string{
 		"token":      token,
 		"expires_at": expires.UTC().Format(time.RFC3339),
@@ -537,6 +555,100 @@ func (h *Handler) mintAPI(w http.ResponseWriter, r *http.Request) {
 		resp["open_url"] = viewerPathPrefix + string(TokenAgentID(token)) + "/"
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// One-time pairing codes: a machine without a browser session pairs by
+// redeeming a short code minted from the signed-in dashboard, instead of
+// having a long token pasted into it.
+const (
+	pairingCodeTTL = 10 * time.Minute
+	// DefaultCodeTokenTTL is the life of a token redeemed from a code whose
+	// mint named no ttl: a machine paired this way is meant to stay paired.
+	DefaultCodeTokenTTL = 365 * 24 * time.Hour
+
+	redeemAttemptsPerWindow = 10
+	redeemWindow            = time.Minute
+)
+
+const errInvalidCode = "invalid or expired code"
+
+// codesAPI mints the user's one-time pairing code. Body (optional):
+//
+//	{"ttl": 365}
+//
+// ttl is the life in days of the token the code will be redeemed for; absent
+// or zero selects a year, anything above the cap is clamped. Minting replaces
+// the user's previous code.
+func (h *Handler) codesAPI(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	user, ok := h.auth(w, r)
+	if !ok {
+		jsonError(w, http.StatusUnauthorized, "not authenticated")
+		return
+	}
+	var body struct {
+		TTL int `json:"ttl"` // days
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+		jsonError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if body.TTL < 0 {
+		jsonError(w, http.StatusBadRequest, "ttl must be positive")
+		return
+	}
+	ttl := time.Duration(body.TTL) * 24 * time.Hour
+	if ttl == 0 {
+		ttl = DefaultCodeTokenTTL
+	}
+	ttl = min(ttl, MaxTokenTTL)
+	code, expires, err := h.codes.Mint(user.ID, ttl)
+	if err != nil {
+		jsonError(w, http.StatusInternalServerError, "mint failed")
+		return
+	}
+	logs.InfoUser(user.ID, "rc: minted a pairing code (expires %s)", expires.UTC().Format(time.RFC3339))
+	writeJSON(w, http.StatusOK, map[string]string{
+		"code":       pairing.Group(code),
+		"expires_at": expires.UTC().Format(time.RFC3339),
+	})
+}
+
+// redeemAPI trades a pairing code for a tunnel token. No auth — the code is
+// the credential — so it is throttled per client IP, and every miss is the
+// same 401: a caller learns nothing about which part failed. Body:
+//
+//	{"code": "ABC-DEF-GHJ", "label": "build box"}
+func (h *Handler) redeemAPI(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	if !h.redeemLimiter.Allow(pairing.ClientIP(r)) {
+		jsonError(w, http.StatusTooManyRequests, "too many attempts; try again in a minute")
+		return
+	}
+	var body struct {
+		Code  string `json:"code"`
+		Label string `json:"label"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		jsonError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	userID, ttl, ok := h.codes.Redeem(body.Code)
+	if !ok {
+		jsonError(w, http.StatusUnauthorized, errInvalidCode)
+		return
+	}
+	label := strings.TrimSpace(body.Label)
+	if len(label) > 64 {
+		label = label[:64]
+	}
+	h.mintAndRespond(w, userID, label, ttl, "redeemed a pairing code for a")
 }
 
 // agentsAPI lists the user's currently connected agents. Counts are live pool
