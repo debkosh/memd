@@ -19,16 +19,7 @@ export function publicURL(rawURL: string): string {
   }
 }
 
-// Path-only form of a connector URL (used to fetch the HTTP "skill").
-export function publicPath(rawURL: string): string {
-  try {
-    return new URL(rawURL, currentBaseURL()).pathname;
-  } catch {
-    return "";
-  }
-}
-
-export function appendPath(baseURL: string, path: string): string {
+function appendPath(baseURL: string, path: string): string {
   return publicURL(baseURL).replace(/\/+$/, "") + "/" + path.replace(/^\/+/, "");
 }
 
@@ -50,8 +41,13 @@ export function tokenlessConnectorURL(connector: ConnectorView): string {
   return publicURL(connector.url);
 }
 
+// Path-only form of a connector URL (used to fetch the HTTP "skill").
 export function connectorPath(connector: ConnectorView): string {
-  return publicPath(connector.url);
+  try {
+    return new URL(connector.url, currentBaseURL()).pathname;
+  } catch {
+    return "";
+  }
 }
 
 // The URL to show in the instructions block. HTTP connectors point at the
