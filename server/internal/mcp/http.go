@@ -93,10 +93,11 @@ func (s *Server) httpAction(conn *registry.Connector, action string, r *http.Req
 		if r.Method != http.MethodGet {
 			return "method not allowed", http.StatusMethodNotAllowed
 		}
+		limit, _ := strconv.Atoi(r.URL.Query().Get("limit")) // 0 when absent or invalid
 		args, _ := json.Marshal(map[string]any{
 			"directory_id": r.URL.Query().Get("directory_id"),
 			"query":        r.URL.Query().Get("query"),
-			"limit":        parseIntOrZero(r.URL.Query().Get("limit")),
+			"limit":        limit,
 		})
 		text, isErr := s.toolSearch(conn, args)
 		return httpResult(text, isErr)
@@ -149,17 +150,6 @@ func httpResult(text string, isErr bool) (string, int) {
 		return text, http.StatusBadRequest
 	}
 	return text, http.StatusOK
-}
-
-func parseIntOrZero(s string) int {
-	if s == "" {
-		return 0
-	}
-	n, err := strconv.Atoi(s)
-	if err != nil {
-		return 0
-	}
-	return n
 }
 
 func requestBaseURL(r *http.Request) string {
