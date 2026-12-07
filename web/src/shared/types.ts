@@ -115,10 +115,6 @@ export interface DirectoryView {
 
 export type DirectoryShareMode = "" | "readonly";
 
-// Team IDs a connector follows: all directories shared with these teams are
-// attached dynamically, including ones shared after the connector was created.
-export type AttachTeams = string[];
-
 // config.Git — the git backend configuration for a directory. Sent in create /
 // git-check request bodies and (without secrets) is part of stored directories.
 export interface GitConfig {
