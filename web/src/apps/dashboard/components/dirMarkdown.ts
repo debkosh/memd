@@ -7,7 +7,7 @@
 // runs on the UI origin. Relative links become `data-rel` anchors the viewer
 // intercepts; the raw bytes stay one click away via "Open in new tab".
 
-export interface MarkdownOpts {
+interface MarkdownOpts {
   // Resolve a relative link href to a directory-relative path (for data-rel).
   linkPath: (href: string) => string;
   // Resolve a relative image src to a fetchable raw URL.
@@ -28,7 +28,7 @@ export function baseName(path: string): string {
 
 // Resolve a relative markdown link against the linking file's folder,
 // clamping ".." at the directory root.
-export function resolveRelPath(baseDir: string, rel: string): string {
+function resolveRelPath(baseDir: string, rel: string): string {
   const stack = rel.charAt(0) === "/" ? [] : baseDir.split("/").filter(Boolean);
   rel.split("/").forEach((part) => {
     if (!part || part === ".") return;
