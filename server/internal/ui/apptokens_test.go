@@ -116,7 +116,7 @@ func TestAppPairRedeemAndSessionFlow(t *testing.T) {
 	}
 }
 
-func TestAppRedeemRejectsBadExpiredAndReplacedCodes(t *testing.T) {
+func TestAppRedeemRejectsBadAndExpiredCodes(t *testing.T) {
 	accounts := openTestAccountStore(t)
 	user, err := accounts.CreateLocalUser(context.Background(), account.CreateUserInput{Username: "ada", Password: "correct horse battery staple"})
 	if err != nil {
@@ -131,14 +131,7 @@ func TestAppRedeemRejectsBadExpiredAndReplacedCodes(t *testing.T) {
 		t.Fatalf("garbage redeem = %d %s, want 401 invalid or expired code", rec.Code, rec.Body.String())
 	}
 
-	// A new mint replaces the previous code.
-	old := mintPairCode(t, mux, handler, user)
 	current := mintPairCode(t, mux, handler, user)
-	rec = httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/app/redeem", bytes.NewBufferString(`{"code":"`+old+`","label":"x"}`)))
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("replaced code redeem status = %d, want 401", rec.Code)
-	}
 
 	// An expired code is a 401 even though it is still stored.
 	handler.appPairing.Now = func() time.Time { return time.Now().Add(pairingCodeTTL + time.Second) }

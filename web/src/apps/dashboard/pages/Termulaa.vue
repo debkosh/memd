@@ -108,10 +108,14 @@
       </div>
       <p class="setup-hint">
         No token to copy: mint a code and run one command on the machine. It redeems the code
-        itself, names itself after its hostname and stays paired for a year. The code works once
-        and expires 10 minutes after it is minted.
+        itself, names itself after its hostname and stays paired for a year. Each code works
+        once, for as long as you choose; codes minted earlier stay valid until used or expired.
       </p>
-      <div class="phone-actions">
+      <div class="phone-actions code-mint">
+        <div class="mint-field mint-ttl">
+          <label class="field-label" for="rc-code-ttl">Code valid for (hours)</label>
+          <input id="rc-code-ttl" class="input" v-model.number="codeTTL" type="number" min="1" max="720" />
+        </div>
         <button class="btn secondary" type="button" :disabled="codeMinting" @click="mintCode">
           <MIcon :name="codeMinting ? 'refresh-cw' : 'plug'" :class="codeMinting ? 'spin' : ''" />
           {{ rcCode ? "Mint a new code" : "Mint a code" }}
@@ -888,7 +892,9 @@ const mintedOpenText = computed(() => {
 
 // The code-based alternative to minting a token: the machine trades the code
 // for its own token at POST /rc/api/redeem, so no secret passes through the
-// clipboard. One outstanding code per user; minting again replaces it.
+// clipboard. Minting again shows the new code; earlier ones stay valid
+// server-side until used or expired.
+const codeTTL = ref(24); // hours the code itself stays valid
 const codeMinting = ref(false);
 const rcCode = ref<MintRcCodeResponse | null>(null);
 const rcCodeExpired = ref(false);
@@ -899,7 +905,8 @@ async function mintCode(): Promise<void> {
   if (codeMinting.value) return;
   codeMinting.value = true;
   try {
-    rcCode.value = await rcApi.mintCode();
+    const codeTtl = Math.min(720, Math.max(1, Math.floor(codeTTL.value || 24)));
+    rcCode.value = await rcApi.mintCode({ code_ttl: codeTtl });
     rcCodeExpired.value = false;
     // Keep the setup section open while the code is showing, even once the
     // machine connects and the sessions list stops being empty.
@@ -931,8 +938,13 @@ function tickRcCode(): void {
 }
 
 const rcCodeCountdown = computed(() => {
-  const m = Math.floor(rcCodeRemaining.value / 60);
-  const s = rcCodeRemaining.value % 60;
+  const left = rcCodeRemaining.value;
+  const d = Math.floor(left / 86400);
+  const h = Math.floor((left % 86400) / 3600);
+  const m = Math.floor((left % 3600) / 60);
+  const s = left % 60;
+  if (d > 0) return `${d}d ${h}h`;
+  if (h > 0) return `${h}h ${m}m`;
   return `${m}:${String(s).padStart(2, "0")}`;
 });
 
@@ -950,13 +962,13 @@ const codeInstallCommand = computed(() => {
 
 // --- Phone app pairing ------------------------------------------------------
 
-// One outstanding code per user: "Pair the app" (and the regenerate button)
-// mints a fresh code, replacing the previous one server-side. The code is
+// "Pair the app" (and the regenerate button) mints a fresh code and shows it
+// in place of the previous one, which stays valid until it expires. The code is
 // short-lived (5 minutes) and single use, so it is fine to display in clear.
 const pairing = ref(false);
 const pairCode = ref<AppPairResponse | null>(null);
 const pairExpired = ref(false);
-const pairTarget = ref<"app" | "cli">("app"); // the section showing the one outstanding code
+const pairTarget = ref<"app" | "cli">("app"); // the section showing the current code
 const pairRemaining = ref(0); // whole seconds until expiry
 let pairTimer: number | undefined;
 
@@ -1293,6 +1305,10 @@ a.session-card:hover .open-icon {
   flex-wrap: wrap;
   gap: 10px;
   align-items: center;
+}
+
+.phone-actions.code-mint {
+  align-items: flex-end;
 }
 
 /* --- App pairing --- */

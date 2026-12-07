@@ -78,7 +78,7 @@ func New(key []byte, viewHost string, auth UserAuth) *Handler {
 		viewHost:      viewHost,
 		auth:          auth,
 		proxy:         newProxy(hub),
-		codes:         pairing.NewStore[time.Duration](pairingCodeTTL),
+		codes:         pairing.NewStore[time.Duration](),
 		redeemLimiter: pairing.NewLimiter(redeemAttemptsPerWindow, redeemWindow),
 		upgrader: websocket.Upgrader{
 			ReadBufferSize:  32 * 1024,
@@ -561,7 +561,10 @@ func (h *Handler) mintAndRespond(w http.ResponseWriter, userID, label string, tt
 // redeeming a short code minted from the signed-in dashboard, instead of
 // having a long token pasted into it.
 const (
-	pairingCodeTTL = 10 * time.Minute
+	// DefaultCodeLife is how long a code stays valid when its mint names no
+	// code_ttl; MaxCodeLife caps what the user may pick.
+	DefaultCodeLife = 24 * time.Hour
+	MaxCodeLife     = 30 * 24 * time.Hour
 	// DefaultCodeTokenTTL is the life of a token redeemed from a code whose
 	// mint named no ttl: a machine paired this way is meant to stay paired.
 	DefaultCodeTokenTTL = 365 * 24 * time.Hour
@@ -572,13 +575,14 @@ const (
 
 const errInvalidCode = "invalid or expired code"
 
-// codesAPI mints the user's one-time pairing code. Body (optional):
+// codesAPI mints a one-time pairing code. Body (optional):
 //
-//	{"ttl": 365}
+//	{"ttl": 365, "code_ttl": 24}
 //
 // ttl is the life in days of the token the code will be redeemed for; absent
-// or zero selects a year, anything above the cap is clamped. Minting replaces
-// the user's previous code.
+// or zero selects a year. code_ttl is the life in hours of the code itself;
+// absent or zero selects a day. Either above its cap is clamped. A user may
+// hold any number of codes; each works once.
 func (h *Handler) codesAPI(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
@@ -590,13 +594,14 @@ func (h *Handler) codesAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		TTL int `json:"ttl"` // days
+		TTL     int `json:"ttl"`      // days
+		CodeTTL int `json:"code_ttl"` // hours
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
 		jsonError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	if body.TTL < 0 {
+	if body.TTL < 0 || body.CodeTTL < 0 {
 		jsonError(w, http.StatusBadRequest, "ttl must be positive")
 		return
 	}
@@ -605,7 +610,12 @@ func (h *Handler) codesAPI(w http.ResponseWriter, r *http.Request) {
 		ttl = DefaultCodeTokenTTL
 	}
 	ttl = min(ttl, MaxTokenTTL)
-	code, expires, err := h.codes.Mint(user.ID, ttl)
+	life := time.Duration(body.CodeTTL) * time.Hour
+	if life == 0 {
+		life = DefaultCodeLife
+	}
+	life = min(life, MaxCodeLife)
+	code, expires, err := h.codes.Mint(user.ID, ttl, life)
 	if err != nil {
 		jsonError(w, http.StatusInternalServerError, "mint failed")
 		return

@@ -571,7 +571,7 @@ export const rc = {
 // cookie) — are called by the Android app, never from here.
 export const app = {
   // POST /api/app/pair — ui.appPairAPI. Mints a single-use pairing code for
-  // the signed-in user (5-minute TTL; a new mint replaces the previous code).
+  // the signed-in user (5-minute TTL; earlier codes stay valid until they expire).
   pair(): Promise<AppPairResponse> {
     return request<AppPairResponse>("/api/app/pair", { method: "POST" });
   },

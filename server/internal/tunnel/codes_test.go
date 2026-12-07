@@ -80,8 +80,8 @@ func TestPairingCodeMintAndRedeem(t *testing.T) {
 			t.Fatalf("code %q holds %q, outside the pairing alphabet", code, c)
 		}
 	}
-	if until := time.Until(codeExp); until < 9*time.Minute || until > 11*time.Minute {
-		t.Errorf("code expires %v away, want about 10 minutes", until.Round(time.Second))
+	if until := time.Until(codeExp); until < 23*time.Hour || until > 25*time.Hour {
+		t.Errorf("code expires %v away, want about a day", until.Round(time.Second))
 	}
 
 	// Redeem with no session at all, in the loose form a person types:
@@ -156,11 +156,26 @@ func TestPairingCodeDefaultsAndBounds(t *testing.T) {
 	if got := redeemTTL(`{"ttl":99999}`); got > MaxTokenTTL+24*time.Hour {
 		t.Errorf("ttl 99999 days not clamped: expiry %v away", got.Round(time.Hour))
 	}
-	// Negative is refused.
-	resp := r.post("/rc/api/codes", `{"ttl":-1}`, "")
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Errorf("negative ttl status = %d, want 400", resp.StatusCode)
+	// Negative is refused, for the token and for the code.
+	for _, body := range []string{`{"ttl":-1}`, `{"code_ttl":-1}`} {
+		resp := r.post("/rc/api/codes", body, "")
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("mint %s status = %d, want 400", body, resp.StatusCode)
+		}
+	}
+
+	// The code's own life is the user's pick, clamped to the cap.
+	codeLife := func(mintBody string) time.Duration {
+		t.Helper()
+		_, exp := r.mintCode(mintBody)
+		return time.Until(exp)
+	}
+	if got := codeLife(`{"code_ttl":3}`); got < 2*time.Hour || got > 3*time.Hour+time.Minute {
+		t.Errorf("code_ttl 3: code expires %v away, want 3 hours", got.Round(time.Minute))
+	}
+	if got := codeLife(`{"code_ttl":99999}`); got > MaxCodeLife+time.Minute {
+		t.Errorf("code_ttl 99999 not clamped: code expires %v away", got.Round(time.Hour))
 	}
 }
 
@@ -171,14 +186,18 @@ func TestPairingCodeMisses(t *testing.T) {
 	expectInvalidCode(t, r.post("/rc/api/redeem", `{"code":"AAA-AAA-AAA","label":"x"}`, ""), "unknown code")
 	expectInvalidCode(t, r.post("/rc/api/redeem", `{"code":"","label":"x"}`, ""), "empty code")
 
-	// Minting again replaces the previous code.
-	old, _ := r.mintCode(`{}`)
-	current, _ := r.mintCode(`{}`)
-	expectInvalidCode(t, r.post("/rc/api/redeem", `{"code":"`+old+`","label":"x"}`, ""), "replaced code")
+	// Minting again leaves the earlier code live.
+	earlier, _ := r.mintCode(`{"code_ttl":1}`)
+	later, _ := r.mintCode(`{"code_ttl":1}`)
+	resp := r.post("/rc/api/redeem", `{"code":"`+earlier+`","label":"x"}`, "")
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("earlier code redeem status = %d, want 200", resp.StatusCode)
+	}
 
-	// A code past its 10 minutes is refused even though it is still stored.
-	r.handler.codes.Now = func() time.Time { return time.Now().Add(pairingCodeTTL + time.Second) }
-	expectInvalidCode(t, r.post("/rc/api/redeem", `{"code":"`+current+`","label":"x"}`, ""), "expired code")
+	// A code past its life is refused even though it is still stored.
+	r.handler.codes.Now = func() time.Time { return time.Now().Add(time.Hour + time.Second) }
+	expectInvalidCode(t, r.post("/rc/api/redeem", `{"code":"`+later+`","label":"x"}`, ""), "expired code")
 }
 
 func TestPairingCodeAuthMethodsAndThrottle(t *testing.T) {

@@ -42,7 +42,7 @@ func (h *Handler) appPairAPI(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, http.StatusUnauthorized, errors.New("not authenticated"))
 		return
 	}
-	code, expiresAt, err := h.appPairing.Mint(user.ID, struct{}{})
+	code, expiresAt, err := h.appPairing.Mint(user.ID, struct{}{}, pairingCodeTTL)
 	if err != nil {
 		httpErr(w, http.StatusInternalServerError, err)
 		return

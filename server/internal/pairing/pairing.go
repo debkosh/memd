@@ -15,22 +15,21 @@ import (
 
 const (
 	// Alphabet is A-Z2-9 minus the lookalikes 0/O and 1/I: 32 symbols, so 9
-	// chars carry 45 bits — far beyond what a minutes-long TTL and a per-IP
-	// throttle leave guessable.
+	// chars carry 45 bits — far beyond what a per-IP throttle leaves guessable
+	// within a code's life.
 	Alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 	// CodeLength is the code length without the display grouping.
 	CodeLength = 9
 )
 
 // Store holds pending codes in memory only: a restart forgets them, which is
-// fine — the dashboard just mints another. One outstanding code per user;
-// minting replaces the previous one. Each code carries a value of type T
-// alongside the user id, handed back on redeem.
+// fine — the dashboard just mints another. A user may hold any number of
+// codes; each is single use and lives for the ttl given when it is minted.
+// Each code carries a value of type T alongside the user id, handed back on
+// redeem.
 type Store[T any] struct {
 	mu     sync.Mutex
 	byCode map[string]entry[T]
-	byUser map[string]string
-	ttl    time.Duration
 	// Now is the clock; tests move it to expire codes.
 	Now func() time.Time
 }
@@ -41,21 +40,16 @@ type entry[T any] struct {
 	expiresAt time.Time
 }
 
-// NewStore returns an empty store whose codes live for ttl.
-func NewStore[T any](ttl time.Duration) *Store[T] {
+// NewStore returns an empty store.
+func NewStore[T any]() *Store[T] {
 	return &Store[T]{
 		byCode: make(map[string]entry[T]),
-		byUser: make(map[string]string),
-		ttl:    ttl,
 		Now:    time.Now,
 	}
 }
 
-// TTL is how long a freshly minted code stays valid.
-func (p *Store[T]) TTL() time.Duration { return p.ttl }
-
-// Mint issues a new code for userID, replacing any code the user still holds.
-func (p *Store[T]) Mint(userID string, value T) (code string, expiresAt time.Time, err error) {
+// Mint issues a new code for userID that stays valid for ttl.
+func (p *Store[T]) Mint(userID string, value T, ttl time.Duration) (code string, expiresAt time.Time, err error) {
 	code, err = NewCode()
 	if err != nil {
 		return "", time.Time{}, err
@@ -63,22 +57,14 @@ func (p *Store[T]) Mint(userID string, value T) (code string, expiresAt time.Tim
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	now := p.Now()
-	// Lazy sweep: pending codes are bounded by the user count, so a full pass
-	// on mint stays cheap and keeps abandoned codes from lingering.
+	// Lazy sweep: a full pass on mint keeps abandoned codes from lingering.
 	for c, e := range p.byCode {
 		if now.After(e.expiresAt) {
 			delete(p.byCode, c)
-			if p.byUser[e.userID] == c {
-				delete(p.byUser, e.userID)
-			}
 		}
 	}
-	if prev, ok := p.byUser[userID]; ok {
-		delete(p.byCode, prev)
-	}
-	expiresAt = now.Add(p.ttl)
+	expiresAt = now.Add(ttl)
 	p.byCode[code] = entry[T]{userID: userID, value: value, expiresAt: expiresAt}
-	p.byUser[userID] = code
 	return code, expiresAt, nil
 }
 
@@ -96,9 +82,6 @@ func (p *Store[T]) Redeem(raw string) (userID string, value T, ok bool) {
 		return "", value, false
 	}
 	delete(p.byCode, code)
-	if p.byUser[e.userID] == code {
-		delete(p.byUser, e.userID)
-	}
 	if p.Now().After(e.expiresAt) {
 		return "", value, false
 	}

@@ -756,13 +756,15 @@ export interface MintRcTokenResponse {
 }
 
 // Body of POST /rc/api/codes (tunnel.codesAPI). ttl is the life in days of
-// the token the code is redeemed for; omitted or 0 means a year.
+// the token the code is redeemed for; omitted or 0 means a year. code_ttl is
+// the life in hours of the code itself; omitted or 0 means a day, max 720.
 export interface MintRcCodeRequest {
   ttl?: number;
+  code_ttl?: number;
 }
 
 // Response of POST /rc/api/codes. The code is grouped XXX-XXX-XXX, single
-// use, and expires after 10 minutes (expires_at). The machine redeems it at
+// use, and valid until expires_at. Earlier codes stay valid. The machine redeems it at
 // POST /rc/api/redeem for a tunnel token; the dashboard never sees that token.
 export interface MintRcCodeResponse {
   code: string;
@@ -771,8 +773,8 @@ export interface MintRcCodeResponse {
 
 // --- Phone app pairing (ui/apptokens.go) -----------------------------------
 
-// Response of POST /api/app/pair (ui.appPairAPI). One outstanding code per
-// user: minting again replaces the previous code. The code is 9 chars, single
+// Response of POST /api/app/pair (ui.appPairAPI). Minting again leaves the
+// previous code valid until it expires. The code is 9 chars, single
 // use, and expires after 5 minutes; display it grouped XXX-XXX-XXX (the server
 // accepts it with or without dashes and in any case).
 export interface AppPairResponse {

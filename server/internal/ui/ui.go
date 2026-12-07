@@ -105,7 +105,7 @@ func New(reg *registry.Registry, accounts *account.Store, baseURL string, sessio
 		live:          live,
 		features:      feature.Builtins(),
 		baseURL:       baseURL,
-		appPairing:    pairing.NewStore[struct{}](pairingCodeTTL),
+		appPairing:    pairing.NewStore[struct{}](),
 		redeemLimiter: pairing.NewLimiter(redeemAttemptsPerWindow, redeemWindow),
 		exportLimiter: pairing.NewLimiter(syncExportsPerWindow, syncExportWindow),
 	}

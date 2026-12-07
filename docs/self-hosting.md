@@ -558,13 +558,13 @@ same `Upgrade`/`Connection` lines as in path mode.
   browser is paired via the one-time `/?t=<token>` link, which moves the
   token into an `HttpOnly` cookie.
 - Instead of copying a token, a user can mint a one-time pairing code there
-  (`POST /rc/api/codes`, signed in; body `{"ttl": <days>}`, optional, default
-  365). The machine redeems it itself with `POST /rc/api/redeem`
+  (`POST /rc/api/codes`, signed in; body `{"ttl": <days>, "code_ttl": <hours>}`,
+  both optional: the token defaults to 365 days, the code to 24 hours, capped
+  at 720). The machine redeems it itself with `POST /rc/api/redeem`
   (`{"code": "XXX-XXX-XXX", "label": "<machine>"}`, no login) and gets a
   tunnel token minted exactly as `/rc/api/tokens` would, for the user who
-  minted the code. Codes are single use, expire after 10 minutes, live only in
-  memory (a restart forgets them), and each user has at most one outstanding
-  code. Redeem is throttled to 10 attempts a minute per client IP (the last
+  minted the code. Codes are single use, expire after the hours chosen, and live
+  only in memory (a restart forgets them); a user may hold several at once. Redeem is throttled to 10 attempts a minute per client IP (the last
   `X-Forwarded-For` hop, so the fronting proxy must append it), and every miss
   answers the same `401 {"error":"invalid or expired code"}`.
 - Tokens are stateless and HMAC-signed; there is no server-side token store.

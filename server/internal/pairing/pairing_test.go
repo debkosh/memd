@@ -6,27 +6,31 @@ import (
 	"time"
 )
 
-func TestStoreSingleUseAndReplace(t *testing.T) {
-	s := NewStore[int](time.Minute)
-	first, _, err := s.Mint("u1", 1)
+func TestStoreSingleUseManyLiveAndPerCodeTTL(t *testing.T) {
+	s := NewStore[int]()
+	short, _, err := s.Mint("u1", 1, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, _, _ := s.Mint("u1", 2)
-	if _, _, ok := s.Redeem(first); ok {
-		t.Error("replaced code redeemed")
+	long, _, _ := s.Mint("u1", 2, time.Hour)
+	other, _, _ := s.Mint("u1", 3, time.Hour)
+
+	// Both earlier codes stay live: minting does not replace them.
+	uid, v, ok := s.Redeem(Group(other))
+	if !ok || uid != "u1" || v != 3 {
+		t.Errorf("redeem = %q %d %v, want u1 3 true", uid, v, ok)
 	}
-	uid, v, ok := s.Redeem(Group(second))
-	if !ok || uid != "u1" || v != 2 {
-		t.Errorf("redeem = %q %d %v, want u1 2 true", uid, v, ok)
-	}
-	if _, _, ok := s.Redeem(second); ok {
+	if _, _, ok := s.Redeem(other); ok {
 		t.Error("code redeemed twice")
 	}
-	third, _, _ := s.Mint("u1", 3)
+
+	// Each code keeps its own life.
 	s.Now = func() time.Time { return time.Now().Add(2 * time.Minute) }
-	if _, _, ok := s.Redeem(third); ok {
+	if _, _, ok := s.Redeem(short); ok {
 		t.Error("expired code redeemed")
+	}
+	if _, v, ok := s.Redeem(long); !ok || v != 2 {
+		t.Errorf("long-lived code redeem = %d %v, want 2 true", v, ok)
 	}
 }
 
