@@ -101,6 +101,50 @@
       </p>
     </article>
 
+    <article class="setup-card">
+      <div class="setup-card-head">
+        <span class="step">Or</span>
+        <h3>Pair with a one-time code</h3>
+      </div>
+      <p class="setup-hint">
+        No token to copy: mint a code and run one command on the machine. It redeems the code
+        itself, names itself after its hostname and stays paired for a year. The code works once
+        and expires 10 minutes after it is minted.
+      </p>
+      <div class="phone-actions">
+        <button class="btn secondary" type="button" :disabled="codeMinting" @click="mintCode">
+          <MIcon :name="codeMinting ? 'refresh-cw' : 'plug'" :class="codeMinting ? 'spin' : ''" />
+          {{ rcCode ? "Mint a new code" : "Mint a code" }}
+        </button>
+      </div>
+      <template v-if="rcCode">
+        <div class="pair-code-row">
+          <code class="pair-code">{{ rcCode.code }}</code>
+          <span class="pair-countdown">expires in {{ rcCodeCountdown }}</span>
+        </div>
+        <span class="field-label">Run on the machine</span>
+        <div class="code-block">
+          <code>{{ codeInstallCommand }}</code>
+          <button
+            class="icon-btn code-copy"
+            type="button"
+            :title="copiedKey === 'code-install' ? 'Copied' : 'Copy command'"
+            :aria-label="copiedKey === 'code-install' ? 'Command copied' : 'Copy install command'"
+            @click="copy(codeInstallCommand, 'code-install')"
+          >
+            <MIcon :name="copiedKey === 'code-install' ? 'check' : 'copy'" />
+          </button>
+        </div>
+        <p class="setup-hint">
+          Installs termulaa as services, the same as the token command. Once the agent connects,
+          it shows up in the sessions list above.
+        </p>
+      </template>
+      <p class="setup-hint" v-else-if="rcCodeExpired">
+        The code expired before it was used. Mint a new one.
+      </p>
+    </article>
+
     <article class="setup-card" v-if="minted">
       <div class="setup-card-head">
         <span class="step">Step 2</span>
@@ -453,7 +497,13 @@ import { toast } from "@/shared/bus";
 import { useSession } from "@/shared/session";
 import { copyToClipboard, formatDate, pluralize } from "@/shared/utils";
 import { useRcAgents } from "../rcAgents";
-import type { AppPairResponse, AppTokenView, MintRcTokenResponse, RcAgent } from "@/shared/types";
+import type {
+  AppPairResponse,
+  AppTokenView,
+  MintRcCodeResponse,
+  MintRcTokenResponse,
+  RcAgent,
+} from "@/shared/types";
 
 // The termulaa section: live remote-terminal sessions (each opens in a new
 // tab) plus the install-and-pair flow. The rc feature is opt-in server-side;
@@ -534,6 +584,7 @@ onMounted(() => {
 onUnmounted(() => {
   stopPolling();
   stopPairTimer();
+  stopRcCodeTimer();
   document.removeEventListener("visibilitychange", onVisibility);
 });
 
@@ -831,6 +882,70 @@ const mintedOpenText = computed(() => {
   if (minted.value.open_url) return new URL(minted.value.open_url, window.location.origin).toString();
   if (viewHost.value) return "https://" + viewHost.value + "/";
   return "";
+});
+
+// --- One-time machine pairing code -----------------------------------------
+
+// The code-based alternative to minting a token: the machine trades the code
+// for its own token at POST /rc/api/redeem, so no secret passes through the
+// clipboard. One outstanding code per user; minting again replaces it.
+const codeMinting = ref(false);
+const rcCode = ref<MintRcCodeResponse | null>(null);
+const rcCodeExpired = ref(false);
+const rcCodeRemaining = ref(0); // whole seconds until expiry
+let rcCodeTimer: number | undefined;
+
+async function mintCode(): Promise<void> {
+  if (codeMinting.value) return;
+  codeMinting.value = true;
+  try {
+    rcCode.value = await rcApi.mintCode();
+    rcCodeExpired.value = false;
+    // Keep the setup section open while the code is showing, even once the
+    // machine connects and the sessions list stops being empty.
+    setupOpen.value = true;
+    tickRcCode();
+    if (rcCodeTimer === undefined) rcCodeTimer = window.setInterval(tickRcCode, 1000);
+  } catch (e) {
+    toast(e instanceof ApiError ? e.message : String(e), "error");
+  } finally {
+    codeMinting.value = false;
+  }
+}
+
+function stopRcCodeTimer(): void {
+  if (rcCodeTimer === undefined) return;
+  window.clearInterval(rcCodeTimer);
+  rcCodeTimer = undefined;
+}
+
+function tickRcCode(): void {
+  if (!rcCode.value) return;
+  const left = Math.floor((new Date(rcCode.value.expires_at).getTime() - Date.now()) / 1000);
+  rcCodeRemaining.value = Math.max(0, left);
+  if (left <= 0) {
+    rcCode.value = null;
+    rcCodeExpired.value = true;
+    stopRcCodeTimer();
+  }
+}
+
+const rcCodeCountdown = computed(() => {
+  const m = Math.floor(rcCodeRemaining.value / 60);
+  const s = rcCodeRemaining.value % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+});
+
+const codeInstallCommand = computed(() => {
+  if (!rcCode.value) return "";
+  return (
+    "curl -fsSL " +
+    installScriptURL +
+    " | bash -s -- --service --rc-server " +
+    window.location.origin +
+    " --rc-code " +
+    rcCode.value.code
+  );
 });
 
 // --- Phone app pairing ------------------------------------------------------

@@ -40,6 +40,8 @@ import type {
   LoginResponse,
   LogoutResponse,
   LogsResponse,
+  MintRcCodeRequest,
+  MintRcCodeResponse,
   MintRcTokenRequest,
   MintRcTokenResponse,
   OIDCConfigResponse,
@@ -546,6 +548,16 @@ export const rc = {
   // store it.
   mintToken(body: MintRcTokenRequest): Promise<MintRcTokenResponse> {
     return request<MintRcTokenResponse>("/rc/api/tokens", {
+      method: "POST",
+      body: body as unknown as JsonBody,
+    });
+  },
+
+  // POST /rc/api/codes — tunnel.codesAPI. Mints the user's one-time pairing
+  // code (replacing any previous one). The machine redeems it itself with
+  // POST /rc/api/redeem, which the dashboard never calls.
+  mintCode(body: MintRcCodeRequest = {}): Promise<MintRcCodeResponse> {
+    return request<MintRcCodeResponse>("/rc/api/codes", {
       method: "POST",
       body: body as unknown as JsonBody,
     });
