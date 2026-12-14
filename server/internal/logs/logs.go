@@ -63,11 +63,6 @@ func InfoUser(userID, format string, args ...any) {
 	append1("info", userID, fmt.Sprintf(format, args...))
 }
 
-// WarnUser logs a warning attributed to a user.
-func WarnUser(userID, format string, args ...any) {
-	append1("warn", userID, fmt.Sprintf(format, args...))
-}
-
 // ErrorUser logs an error attributed to a user.
 func ErrorUser(userID, format string, args ...any) {
 	append1("error", userID, fmt.Sprintf(format, args...))
