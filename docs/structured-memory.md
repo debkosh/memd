@@ -141,9 +141,9 @@ tasks-enabled directory you can see, grouped by directory:
   files keep them).
 - A **directory filter** narrows the view to one directory; a directory card's
   **Tasks** button jumps straight here pre-filtered to it.
-- **URL-persisted:** the view and filter live in the hash (`#tasks=all` /
-  `#tasks=<directory-id>`), so reload and shareable deep-links work. Every other
-  main view is hashed too (`#view=connectors`, …).
+- **URL-persisted:** the view and filter live in the hash (`#/tasks` /
+  `#/tasks?dir=<directory-id>`), so reload and shareable deep-links work. Every
+  other main view is a hash route too (`#/connectors`, …).
 
 Write access follows the same rules as the rest of the directory: the owner and
 write-role team members can edit; viewers see a read-only board.

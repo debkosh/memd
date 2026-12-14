@@ -170,9 +170,9 @@ Configured mode uses a responsive app shell with primary views for **How it
 works**, **Teams**, **Directories**, **Tasks**, **Connectors**, **Sync buckets**, and **Activity**.
 Desktop keeps the navigation rail visible. Smaller screens collapse navigation
 into a hamburger drawer, keep dark mode in the top bar, and show Activity as a
-normal page instead of a cramped side panel. Each view is reflected in the URL
-hash (`#view=connectors`, `#tasks=<dir>`, …), so reloads and shared links land
-back on the same place.
+normal page instead of a cramped side panel. Each view is a route in the URL
+hash (`#/connectors`, `#/tasks?dir=<directory-id>`, …), so reloads and shared
+links land back on the same place.
 
 Regular users can create teams from the main UI. The creator becomes `owner`.
 Team roles are:
@@ -279,7 +279,7 @@ files you own — not a to-do SaaS.
   directory, grouped and filterable by directory, with a deadline **board**
   (Overdue / Due this week / Later / No date), per-list cards with checkboxes,
   subtasks and due/priority/tag chips, add-task, new-list, and **Hide completed**.
-  It is URL-persisted (`#tasks=<dir>`).
+  It is URL-persisted (`#/tasks?dir=<directory-id>`).
 - **The files are the single source of truth.** The agent, a human in a text
   editor, and the dashboard all share them; the dashboard edits by **surgical
   line operations** (flip one `[ ]` → `[x]`), never blind re-serialization, so

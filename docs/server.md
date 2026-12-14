@@ -10,7 +10,8 @@ What works today:
 - Responsive web UI with separate views for How it works, Teams, Directories,
   Tasks, Connectors, and Activity. Desktop keeps a side navigation rail; smaller
   screens use a hamburger drawer and show Activity as a normal page. Each view is
-  reflected in the URL hash (`#view=…` / `#tasks=…`) for reloads and deep-links.
+  a route in the URL hash (`#/connectors`, `#/tasks?dir=<directory-id>`, …) for
+  reloads and deep-links.
 - Structured-memory **features** per directory (toggled on the directory card):
   **Tasks** is built in — a Markdown-checklist grammar with a derived board,
   surfaced to agents in `memory_load` and shown in a cross-directory Tasks
