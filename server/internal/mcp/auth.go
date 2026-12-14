@@ -10,11 +10,7 @@ import (
 const bearerPrefix = "bearer "
 
 func mountPrefix(prefix string) string {
-	prefix = "/" + strings.Trim(prefix, "/")
-	if prefix == "/" {
-		return prefix
-	}
-	return prefix
+	return "/" + strings.Trim(prefix, "/")
 }
 
 func bearerToken(r *http.Request) string {
