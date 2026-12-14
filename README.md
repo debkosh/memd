@@ -497,7 +497,8 @@ implementation of the termulaa rc protocol; the normative wire spec lives in
 the termulaa repository (`docs/rc-protocol.md`).
 
 How it works: a logged-in user mints a signed token in the dashboard's
-termulaa section (`/rc` redirects there). On the target
+termulaa section (`/rc` redirects there), or a one-time pairing code that the
+machine trades for its own token. On the target
 machine, `termulaa -rc` dials **out** to memd over WebSocket and keeps a small
 pool of tunnels open, each carrying an smux session. When a browser opens the
 agent's terminal, memd opens a stream inside a tunnel, rewrites
