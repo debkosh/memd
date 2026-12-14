@@ -493,11 +493,12 @@ the termulaa repository (`docs/rc-protocol.md`).
 How it works: a logged-in user mints a signed token in the dashboard's
 termulaa section (`/rc` redirects there). On the target
 machine, `termulaa -rc` dials **out** to memd over WebSocket and keeps a small
-pool of tunnels open, each carrying an smux session. When a browser hits the
-dedicated view host (`MEMD_RC_VIEW_HOST`), memd opens a stream inside a
-tunnel, rewrites `Host`/`Origin` to the loopback address, and proxies the
-request — HTTP and terminal WebSockets alike — down to the unmodified
-termulaa.
+pool of tunnels open, each carrying an smux session. When a browser opens the
+agent's terminal, memd opens a stream inside a tunnel, rewrites
+`Host`/`Origin` to the loopback address, and proxies the request — HTTP and
+terminal WebSockets alike — down to the unmodified termulaa. By default the
+terminal is served at `/rc/t/<agent>/` on memd's own host (path mode); set
+`MEMD_RC_VIEW_HOST` to serve it on a dedicated view host instead (host mode).
 
 Security posture:
 
@@ -514,9 +515,11 @@ Security posture:
   by default after 30 days (36500 at most, which in effect never expires), and
   are never logged (only a hash prefix is). The key comes from
   `MEMD_RC_TOKEN_SECRET`, or is derived from `MEMD_SESSION_SECRET`.
-- **Viewer pairing** moves the token from the URL into an `HttpOnly` cookie
-  via a one-time `/?t=<token>` redirect, and every request on the view host is
-  re-validated.
+- **Viewer access.** In path mode the terminal opens only for a memd login
+  session of the user the agent's token was minted for; another user gets a
+  404. In host mode, pairing moves the token from the URL into an `HttpOnly`
+  cookie via a one-time `/?t=<token>` redirect, and every request on the view
+  host is re-validated.
 - **Honest liveness.** The dashboard's termulaa section shows the live tunnel
   count per agent
   straight from the in-process pool; a disconnected agent shows as offline
@@ -528,8 +531,9 @@ from the dashboard becomes a long-lived app token, listed under Paired devices,
 where it can be revoked. An app token reaches every machine on the account. memd
 only proxies the traffic, so the client needs nothing further from the server.
 
-See [docs/self-hosting.md](docs/self-hosting.md) for the nginx vhost, DNS, and
-TLS-certificate notes for the view host.
+See [docs/self-hosting.md](docs/self-hosting.md) for both modes: the nginx
+lines path mode needs, and the vhost, DNS, and TLS-certificate notes for the
+view host.
 
 ## Read More
 
