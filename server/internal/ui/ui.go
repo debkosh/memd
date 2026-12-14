@@ -141,8 +141,8 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.Handle("/assets/", immutable(http.FileServer(http.FS(dashFS))))
 	mux.Handle("/admin/assets/", immutable(http.StripPrefix("/admin", http.FileServer(http.FS(adminFS)))))
 	mux.Handle("/synckosh/assets/", immutable(http.StripPrefix("/synckosh", http.FileServer(http.FS(synckoshFS)))))
-	// History-mode SPA fallbacks: any non-asset, non-API path serves the app's
-	// index.html so deep links and reloads boot the SPA, which then client-routes.
+	// SPA shells: any non-asset, non-API path serves the app's index.html so
+	// links and reloads boot the SPA, which then routes from the URL hash.
 	adminPage := spaPage(mustReadFile(adminFS, "index.html"))
 	mux.HandleFunc("/admin", adminPage)
 	mux.HandleFunc("/admin/", adminPage)
@@ -204,7 +204,7 @@ func immutable(next http.Handler) http.Handler {
 }
 
 // spaPage serves an app's index.html for any GET/HEAD under its route prefix, so
-// history-mode deep links and reloads boot the SPA (which then client-routes).
+// links and reloads boot the SPA (which then routes from the URL hash).
 // The HTML revalidates (no-cache) so a deploy's new asset hashes are seen at once.
 func spaPage(indexHTML []byte) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

@@ -279,7 +279,7 @@ func TestUIServesAppsWithCaching(t *testing.T) {
 	accounts := openTestAccountStore(t)
 	mux, _ := newTestUI(t, accounts)
 
-	// History-mode deep links all serve the app shell HTML, no-cache.
+	// Any path under an app's prefix serves the app shell HTML, no-cache.
 	for _, target := range []string{"/", "/directories", "/admin", "/admin/users"} {
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
