@@ -237,8 +237,8 @@ Roles:
 - `owner`: all team privileges, plus demoting/removing admins and deleting the
   team.
 - `admin`: manage members, invite links, and team-scoped directories/connectors.
-- `member`: view team-scoped directories/connectors.
-- `viewer`: lower-access membership role for shared read-oriented use.
+- `member`: use team directories through their own connectors, read and write.
+- `viewer`: read-only access to team directories.
 
 Owners/admins can create invite links. Each invite can have:
 
@@ -253,12 +253,13 @@ Accepting an invite is idempotent for existing members: accepting again succeeds
 without consuming another use. Expired, revoked, and maxed-out invites cannot add
 new members.
 
-Team owners/admins can mark directories/connectors as team-scoped. Team members
-can see team-scoped objects in the UI, but connector serving stays strict: an
-MCP/HTTP token can only reach the directory IDs saved on that connector. The
-current data model keeps directories/connectors in the creator's user namespace,
-so ordinary members do not create their own connectors against another user's
-team directory yet.
+Team owners/admins can mark directories/connectors as team-scoped. A team
+directory stays owned by whoever created it, and each member builds their own
+connector against it, so the activity log attributes every read and write to
+the person behind it. Owners, admins, and members can write unless the
+directory is shared read-only, when only the person who owns the directory
+writes; viewers only read. Connector serving stays strict: an MCP/HTTP token
+can only reach the directory IDs saved on that connector.
 
 ## User Data Import And Export
 
