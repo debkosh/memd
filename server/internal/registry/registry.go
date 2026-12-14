@@ -598,43 +598,6 @@ func (r *Registry) addDirectory(ownerUserID string, d config.Directory, allowCus
 	return d.ID, nil
 }
 
-func (r *Registry) DeleteDirectory(id string) error {
-	return r.DeleteDirectoryForUser("", id)
-}
-
-func (r *Registry) DeleteDirectoryForUser(ownerUserID, id string) error {
-	r.mu.Lock()
-	idx := -1
-	for i, d := range r.cfg.Directories {
-		if d.ID == id && d.OwnerUserID == ownerUserID {
-			idx = i
-			break
-		}
-	}
-	if idx < 0 {
-		r.mu.Unlock()
-		return errors.New("directory not found")
-	}
-	if b := r.backends[backendKey(ownerUserID, id)]; b != nil {
-		_ = b.Close()
-	}
-	delete(r.backends, backendKey(ownerUserID, id))
-	r.closeBranchBackendsLocked(func(parts []string) bool {
-		return parts[0] == ownerUserID && parts[1] == id
-	})
-	r.cfg.Directories = append(r.cfg.Directories[:idx], r.cfg.Directories[idx+1:]...)
-	for i := range r.cfg.Connectors {
-		if r.cfg.Connectors[i].OwnerUserID == ownerUserID {
-			r.cfg.Connectors[i].DirectoryIDs = removeString(r.cfg.Connectors[i].DirectoryIDs, id)
-		}
-	}
-	r.mu.Unlock()
-	if r.accounts != nil {
-		return r.accounts.DeleteUserDirectory(context.Background(), ownerUserID, id)
-	}
-	return r.save()
-}
-
 // UpdateDirectoryTeamForActor rescopes a directory to a team (or back to
 // personal when teamID is empty) and sets its share mode. shareMode is
 // normalised via config.NormalizeShareMode; it is forced back to read-write
@@ -1298,42 +1261,6 @@ func (r *Registry) RotateConnectorForActor(actorUserID, id string) (config.Conne
 		return config.Connector{}, err
 	}
 	return updated, nil
-}
-
-func (r *Registry) DeleteConnector(id string) error {
-	return r.DeleteConnectorForUser("", id)
-}
-
-func (r *Registry) DeleteConnectorForUser(ownerUserID, id string) error {
-	r.mu.Lock()
-	found := false
-	for _, c := range r.cfg.Connectors {
-		if c.ID == id && c.OwnerUserID == ownerUserID {
-			found = true
-			break
-		}
-	}
-	r.mu.Unlock()
-	if !found {
-		return errors.New("connector not found")
-	}
-	// Delete from storage first; a connector missing there (e.g. one that never
-	// persisted) still gets removed from memory below.
-	if r.accounts != nil {
-		if err := r.accounts.DeleteUserConnector(context.Background(), ownerUserID, id); err != nil && !errors.Is(err, account.ErrNotFound) {
-			return err
-		}
-	}
-	cleared := r.removeConnectorFromMemory(ownerUserID, id)
-	if r.accounts != nil {
-		for _, d := range cleared {
-			if err := r.accounts.UpsertUserDirectory(context.Background(), d.OwnerUserID, d); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-	return r.save()
 }
 
 // removeConnectorFromMemory removes the connector, closes its branch backends,
