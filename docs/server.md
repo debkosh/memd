@@ -259,7 +259,9 @@ connector against it, so the activity log attributes every read and write to
 the person behind it. Owners, admins, and members can write unless the
 directory is shared read-only, when only the person who owns the directory
 writes; viewers only read. Connector serving stays strict: an MCP/HTTP token
-can only reach the directory IDs saved on that connector.
+can only reach the directory IDs saved on that connector. The one exception
+is opt-in: a connector can follow a team, which adds every directory of that
+team its owner can read but not write, as they come and go.
 
 ## User Data Import And Export
 

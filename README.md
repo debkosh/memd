@@ -205,7 +205,9 @@ owners, admins, and members can write; viewers are read-only. A directory
 shared as *Read-only* is read-only for the whole team: only its owner writes.
 Connector serving stays strict: an MCP/HTTP token only reaches the directory
 IDs saved on that connector, and only those the connector's owner is still
-entitled to.
+entitled to. The one exception is opt-in: a connector can follow a team, which
+adds every directory of that team its owner can read but not write, as they
+come and go.
 
 For **git-backed** directories — personal or team, the rule is the same — a
 connector either writes the directory's branch (main) directly or works on its
