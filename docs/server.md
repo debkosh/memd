@@ -470,6 +470,10 @@ config.json      # legacy directory/connector registry, import source only
 memd.db          # local account/user/directory/connector metadata database, and sync bucket items
 workdirs/
   <id>/          # working copy for each Git-backed directory
+  <id>--<user-id>--<connector-id>/   # a connector's own branch of a Git-backed directory
+  _backup/       # working copy of the backup repository, once backup is set up
+local/
+  <user-id>/<id>/   # local directories created by name, with no path chosen
 ```
 
 ## Connector Tokens
