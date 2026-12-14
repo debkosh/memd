@@ -68,9 +68,6 @@ func New(ctx context.Context, cfg Config) (*Provider, error) {
 	}, nil
 }
 
-// Config returns the resolved configuration.
-func (p *Provider) Config() Config { return p.cfg }
-
 // AuthCodeURL builds the IdP redirect for the Authorization Code + PKCE flow.
 // The caller is responsible for persisting state, nonce, and the PKCE verifier
 // (in a short-lived signed cookie) and checking them on callback.

@@ -84,9 +84,6 @@ func NewSessionManager(secret string, absoluteTTL time.Duration) (*SessionManage
 // Ephemeral reports whether the cookie key is process-local (no secret set).
 func (m *SessionManager) Ephemeral() bool { return m.ephemeral }
 
-// AbsoluteTTL is the hard session-lifetime cap applied to new sessions.
-func (m *SessionManager) AbsoluteTTL() time.Duration { return m.absoluteTTL }
-
 // Issue seals the session into the cookie, filling in issue/expiry timestamps.
 func (m *SessionManager) Issue(w http.ResponseWriter, r *http.Request, data sessionData) error {
 	now := time.Now()

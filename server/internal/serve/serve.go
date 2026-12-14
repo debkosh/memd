@@ -37,10 +37,6 @@ type Options struct {
 	Stdout                   io.Writer
 }
 
-func Run(port int) error {
-	return RunOptions(Options{Port: port, Stdin: os.Stdin, Stdout: os.Stdout})
-}
-
 func RunOptions(opts Options) error {
 	if opts.Port == 0 {
 		opts.Port = 7878
