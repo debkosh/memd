@@ -103,8 +103,13 @@ memd serve --init-db         # initialize account DB, prompting for first super 
 memd data export --user USER --out FILE
 memd data import --user USER --in FILE [--replace]
 memd data export-legacy-config --out FILE
+memd backup restore --in FILE --out PATH [--force]
+memd backup inspect --in FILE
 memd version
 ```
+
+The `backup` commands read an encrypted database backup; see
+[Self-Hosting memd](self-hosting.md#backups).
 
 Both modes bind to `127.0.0.1`. For remote agents, web-hosted MCP clients, or
 team access, put memd behind a trusted local tunnel or a TLS reverse proxy and
