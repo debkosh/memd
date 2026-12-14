@@ -201,9 +201,11 @@ directory, and from then on **each team member builds their own connector**
 against it. Members don't pass around one shared connector URL — every member
 has a distinct connector and token, so the activity log attributes each
 read/write to whoever actually did it. Write access follows the team role:
-owners, admins, and members can write; viewers are read-only. Connector serving
-stays strict: an MCP/HTTP token only reaches the directory IDs saved on that
-connector, and only those the connector's owner is still entitled to.
+owners, admins, and members can write; viewers are read-only. A directory
+shared as *Read-only* is read-only for the whole team: only its owner writes.
+Connector serving stays strict: an MCP/HTTP token only reaches the directory
+IDs saved on that connector, and only those the connector's owner is still
+entitled to.
 
 For **git-backed** directories — personal or team, the rule is the same — a
 connector either writes the directory's branch (main) directly or works on its
