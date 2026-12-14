@@ -224,7 +224,7 @@ function buildGraph(): void {
   for (const e of edges.value) {
     if (!ids.has(e.from) || !ids.has(e.to) || e.from === e.to) continue;
     const [lo, hi] = e.from < e.to ? [e.from, e.to] : [e.to, e.from];
-    const key = `${lo} ${hi}`;
+    const key = `${lo}\0${hi}`;
     let rec = pairs.get(key);
     if (!rec) {
       rec = { lo, hi, fwd: false, rev: false };
