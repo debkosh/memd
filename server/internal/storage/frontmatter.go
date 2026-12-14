@@ -306,16 +306,3 @@ func today() time.Time {
 	t := time.Now().UTC()
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
 }
-
-// StripAgentMemdSubtree removes any `memd:` block the agent may have included
-// in its write payload. Used by the server before merging in its own
-// authoritative MemdStats.
-func StripAgentMemdSubtree(raw []byte) []byte {
-	p := ParsePage(raw)
-	if !p.HasFM {
-		return raw
-	}
-	// Re-render with empty stats and the same agent FM — caller is expected
-	// to fill in stats before persisting.
-	return Page{AgentFM: p.AgentFM, Body: p.Body, HasFM: true}.Render()
-}

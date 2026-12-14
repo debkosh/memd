@@ -130,33 +130,6 @@ func TestRenderHTML_Roundtrip(t *testing.T) {
 	}
 }
 
-func TestStripAgentMemdSubtree(t *testing.T) {
-	raw := []byte(`---
-memd:
-  created_at: 2099-01-01
-  access_count: 9999
-topic: dlp
----
-# Body
-`)
-	stripped := StripAgentMemdSubtree(raw)
-	p := ParsePage(stripped)
-	if !p.Stats.IsZero() {
-		t.Fatalf("stripped Stats should be zero, got %+v", p.Stats)
-	}
-	if !strings.Contains(p.AgentFM, "topic: dlp") {
-		t.Fatalf("agent FM lost: %q", p.AgentFM)
-	}
-}
-
-func TestStripAgentMemdSubtree_NoFM(t *testing.T) {
-	raw := []byte("# Hello\n")
-	out := StripAgentMemdSubtree(raw)
-	if string(out) != string(raw) {
-		t.Fatalf("no-FM strip should be no-op, got %q", out)
-	}
-}
-
 func TestRender_BodyWithoutLeadingNewline(t *testing.T) {
 	p := Page{
 		Stats: MemdStats{CreatedAt: mustDate(t, "2026-01-01")},
