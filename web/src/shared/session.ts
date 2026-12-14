@@ -41,7 +41,8 @@ export function useSession() {
     features,
     checked,
     isSuperAdmin: computed(() => user.value?.super_admin === true),
-    // The termulaa reverse-tunnel rendezvous is an opt-in server feature.
+    // The termulaa reverse-tunnel rendezvous defaults to on; a super admin or
+    // MEMD_RC=0 can switch it off.
     rcEnabled: computed(() => features.value.rc === true),
     refresh,
     login,

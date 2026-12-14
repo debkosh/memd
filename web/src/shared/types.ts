@@ -740,7 +740,7 @@ export interface RcAgentsResponse {
 }
 
 // Body of POST /rc/api/tokens (tunnel.mintAPI). `ttl` is in DAYS (0 selects
-// the 30-day default; capped at 90).
+// the 30-day default; capped at 36500).
 export interface MintRcTokenRequest {
   label: string;
   ttl: number;

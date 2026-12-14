@@ -510,14 +510,14 @@ import type {
 } from "@/shared/types";
 
 // The termulaa section: live remote-terminal sessions (each opens in a new
-// tab) plus the install-and-pair flow. The rc feature is opt-in server-side;
-// the route guards itself via the /api/session capability flag.
+// tab) plus the install-and-pair flow. The rc feature can be switched off
+// server-side; the route guards itself via the /api/session capability flag.
 
 const router = useRouter();
 const { checked, rcEnabled } = useSession();
 const { agents, viewHost, loaded, liveCount, refresh } = useRcAgents();
 
-// The feature is opt-in: if the server does not mount the rc routes, this
+// If the feature is off, the server does not serve the rc routes and this
 // page has nothing to talk to — bounce to the default view.
 watch(
   [checked, rcEnabled],

@@ -544,7 +544,7 @@ export const rc = {
   },
 
   // POST /rc/api/tokens — tunnel.mintAPI. Mints one pairing token (ttl in
-  // days, capped at 90). The response token is a secret shown once — never
+  // days, capped at 36500). The response token is a secret shown once — never
   // store it.
   mintToken(body: MintRcTokenRequest): Promise<MintRcTokenResponse> {
     return request<MintRcTokenResponse>("/rc/api/tokens", {
@@ -553,8 +553,8 @@ export const rc = {
     });
   },
 
-  // POST /rc/api/codes — tunnel.codesAPI. Mints the user's one-time pairing
-  // code (replacing any previous one). The machine redeems it itself with
+  // POST /rc/api/codes — tunnel.codesAPI. Mints a one-time pairing code
+  // (earlier codes stay valid). The machine redeems it itself with
   // POST /rc/api/redeem, which the dashboard never calls.
   mintCode(body: MintRcCodeRequest = {}): Promise<MintRcCodeResponse> {
     return request<MintRcCodeResponse>("/rc/api/codes", {
