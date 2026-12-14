@@ -167,12 +167,13 @@ work.
 ## Teams And The Web UI
 
 Configured mode uses a responsive app shell with primary views for **How it
-works**, **Teams**, **Directories**, **Tasks**, **Connectors**, **Sync buckets**, and **Activity**.
+works**, **Teams**, **Directories**, **Tasks**, **Connectors**, **Sync buckets**,
+**Notifications**, and **Activity**, plus **termulaa** while remote terminals
+are switched on.
 Desktop keeps the navigation rail visible. Smaller screens collapse navigation
-into a hamburger drawer, keep dark mode in the top bar, and show Activity as a
-normal page instead of a cramped side panel. Each view is a route in the URL
-hash (`#/connectors`, `#/tasks?dir=<directory-id>`, …), so reloads and shared
-links land back on the same place.
+into a hamburger drawer and keep dark mode in the top bar. Each view is a route
+in the URL hash (`#/connectors`, `#/tasks?dir=<directory-id>`, …), so reloads
+and shared links land back on the same place.
 
 Regular users can create teams from the main UI. The creator becomes `owner`.
 Team roles are:

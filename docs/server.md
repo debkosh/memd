@@ -8,10 +8,10 @@ What works today:
 
 - Local + Git backends. Git commits are debounced (one per session, not per write).
 - Responsive web UI with separate views for How it works, Teams, Directories,
-  Tasks, Connectors, and Activity. Desktop keeps a side navigation rail; smaller
-  screens use a hamburger drawer and show Activity as a normal page. Each view is
-  a route in the URL hash (`#/connectors`, `#/tasks?dir=<directory-id>`, …) for
-  reloads and deep-links.
+  Tasks, Connectors, Sync buckets, Notifications, and Activity, plus termulaa
+  while remote terminals are switched on. Desktop keeps a side navigation rail;
+  smaller screens use a hamburger drawer. Each view is a route in the URL hash
+  (`#/connectors`, `#/tasks?dir=<directory-id>`, …) for reloads and deep-links.
 - Structured-memory **features** per directory (toggled on the directory card):
   **Tasks** is built in — a Markdown-checklist grammar with a derived board,
   surfaced to agents in `memory_load` and shown in a cross-directory Tasks
@@ -67,9 +67,11 @@ The server starts and prints the web UI URL (default `http://127.0.0.1:7878`) �
 In the UI:
 
 1. **Use the main views.** The app has How it works, Teams, Directories, Tasks,
-   Connectors, and Activity. On smaller screens, open the hamburger drawer to
-   switch views; dark mode remains in the top bar. The active view (and the Tasks
-   filter) is kept in the URL hash, so reloads and shared links return to it.
+   Connectors, Sync buckets, Notifications, and Activity, plus termulaa while
+   remote terminals are switched on. On smaller screens, open the hamburger
+   drawer to switch views; dark mode remains in the top bar. The active view
+   (and the Tasks filter) is kept in the URL hash, so reloads and shared links
+   return to it.
 2. **Create teams when needed.** Regular users can create teams, manage members,
    and create invite links with optional expiry and max-use count.
 3. **Add directories.** Pick local folder or Git repo. For Git: use an HTTPS
