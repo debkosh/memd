@@ -49,11 +49,10 @@ type DirectoryView struct {
 
 // Registry holds directories + connectors and the open backends behind them.
 type Registry struct {
-	mu         sync.RWMutex
-	cfg        *config.Config
-	persistent bool
-	accounts   *account.Store
-	backends   map[string]storage.Backend // directory ID → backend
+	mu       sync.RWMutex
+	cfg      *config.Config
+	accounts *account.Store
+	backends map[string]storage.Backend // directory ID → backend
 
 	// branchBackends holds per-connector git clones for team directories a
 	// connector reaches without owning: each one works on its own branch
@@ -62,26 +61,6 @@ type Registry struct {
 	// instead of anonymous writes to the directory branch. Keyed by
 	// branchBackendKey; populated lazily on first connector access.
 	branchBackends map[string]storage.Backend
-}
-
-// NewPersistent loads config.json from disk and opens every directory's backend.
-// Backends that fail to open are skipped (logged to stderr); the registry is
-// still usable for the remaining directories.
-func NewPersistent() (*Registry, error) {
-	c, err := config.Load()
-	if err != nil {
-		return nil, err
-	}
-	r := &Registry{cfg: c, persistent: true, backends: map[string]storage.Backend{}}
-	for _, d := range c.Directories {
-		b, err := r.openBackend(d)
-		if err != nil {
-			logs.Error("directory %q failed to open: %v", d.Name, err)
-			continue
-		}
-		r.backends[backendKey(d.OwnerUserID, d.ID)] = b
-	}
-	return r, nil
 }
 
 // NewAccountBacked loads user-owned directories/connectors from the SQL
@@ -204,13 +183,6 @@ func (r *Registry) openBackend(d config.Directory) (storage.Backend, error) {
 		return storage.WrapIndexed(g), nil
 	}
 	return nil, fmt.Errorf("unknown backend %q", d.Backend)
-}
-
-func (r *Registry) save() error {
-	if !r.persistent {
-		return nil
-	}
-	return config.Save(r.cfg)
 }
 
 // --- Reads ---
@@ -592,8 +564,6 @@ func (r *Registry) addDirectory(ownerUserID string, d config.Directory, allowCus
 		if err := r.accounts.UpsertUserDirectory(context.Background(), ownerUserID, d); err != nil {
 			return "", err
 		}
-	} else if err := r.save(); err != nil {
-		return "", err
 	}
 	return d.ID, nil
 }
@@ -662,8 +632,6 @@ func (r *Registry) UpdateDirectoryTeamForActor(actorUserID, id, teamID, shareMod
 		if err := r.accounts.UpsertUserDirectory(context.Background(), current.OwnerUserID, current); err != nil {
 			return config.Directory{}, err
 		}
-	} else if err := r.save(); err != nil {
-		return config.Directory{}, err
 	}
 	return current, nil
 }
@@ -709,8 +677,6 @@ func (r *Registry) UpdateDirectoryDetailsForActor(actorUserID, id string, name, 
 		if err := r.accounts.UpsertUserDirectory(context.Background(), current.OwnerUserID, current); err != nil {
 			return config.Directory{}, err
 		}
-	} else if err := r.save(); err != nil {
-		return config.Directory{}, err
 	}
 	return current, nil
 }
@@ -761,8 +727,6 @@ func (r *Registry) UpdateDirectoryOwnerConnectorForActor(actorUserID, id, connec
 		if err := r.accounts.UpsertUserDirectory(context.Background(), current.OwnerUserID, current); err != nil {
 			return config.Directory{}, err
 		}
-	} else if err := r.save(); err != nil {
-		return config.Directory{}, err
 	}
 	return current, nil
 }
@@ -834,8 +798,6 @@ func (r *Registry) SetDirectoryFeatureForActor(actorUserID, id, featureKey strin
 		if err := r.accounts.UpsertUserDirectory(context.Background(), current.OwnerUserID, current); err != nil {
 			return config.Directory{}, err
 		}
-	} else if err := r.save(); err != nil {
-		return config.Directory{}, err
 	}
 	return current, nil
 }
@@ -894,7 +856,7 @@ func (r *Registry) DeleteDirectoryForActor(actorUserID, id string) error {
 	if r.accounts != nil {
 		return r.accounts.DeleteUserDirectory(context.Background(), ownerUserID, id)
 	}
-	return r.save()
+	return nil
 }
 
 func (r *Registry) AddConnector(c config.Connector) (config.Connector, error) {
@@ -961,24 +923,7 @@ func (r *Registry) AddConnectorForUser(ownerUserID string, c config.Connector) (
 	}
 	r.cfg.Connectors = append(r.cfg.Connectors, c)
 	r.mu.Unlock()
-	if err := r.save(); err != nil {
-		r.dropConnectorFromMemory(ownerUserID, c.ID)
-		return config.Connector{}, err
-	}
 	return c, nil
-}
-
-// dropConnectorFromMemory removes an optimistically added connector after its
-// persist failed, keeping memory consistent with storage.
-func (r *Registry) dropConnectorFromMemory(ownerUserID, id string) {
-	r.mu.Lock()
-	for i, c := range r.cfg.Connectors {
-		if c.ID == id && c.OwnerUserID == ownerUserID {
-			r.cfg.Connectors = append(r.cfg.Connectors[:i], r.cfg.Connectors[i+1:]...)
-			break
-		}
-	}
-	r.mu.Unlock()
 }
 
 // storeConnectorInMemory writes back a connector that was just persisted,
@@ -1054,13 +999,8 @@ func (r *Registry) UpdateConnectorForUser(ownerUserID, id, name, kind string, di
 		r.storeConnectorInMemory(updated)
 		return updated, nil
 	}
-	prev := r.cfg.Connectors[idx]
 	r.cfg.Connectors[idx] = updated
 	r.mu.Unlock()
-	if err := r.save(); err != nil {
-		r.storeConnectorInMemory(prev)
-		return config.Connector{}, err
-	}
 	return updated, nil
 }
 
@@ -1139,7 +1079,6 @@ func (r *Registry) UpdateConnectorForActor(actorUserID, id, name, kind string, d
 		r.mu.Unlock()
 		return config.Connector{}, err
 	}
-	prev := current
 	current.Name = name
 	current.Kind = kind
 	current.TeamID = teamID
@@ -1157,10 +1096,6 @@ func (r *Registry) UpdateConnectorForActor(actorUserID, id, name, kind string, d
 	}
 	r.cfg.Connectors[idx] = current
 	r.mu.Unlock()
-	if err := r.save(); err != nil {
-		r.storeConnectorInMemory(prev)
-		return config.Connector{}, err
-	}
 	return current, nil
 }
 
@@ -1208,10 +1143,6 @@ func (r *Registry) RotateConnectorForUser(ownerUserID, id string) (config.Connec
 	}
 	r.cfg.Connectors[idx] = updated
 	r.mu.Unlock()
-	if err := r.save(); err != nil {
-		r.storeConnectorInMemory(prev)
-		return config.Connector{}, err
-	}
 	return updated, nil
 }
 
@@ -1256,10 +1187,6 @@ func (r *Registry) RotateConnectorForActor(actorUserID, id string) (config.Conne
 	}
 	r.cfg.Connectors[idx] = updated
 	r.mu.Unlock()
-	if err := r.save(); err != nil {
-		r.storeConnectorInMemory(prev)
-		return config.Connector{}, err
-	}
 	return updated, nil
 }
 
@@ -1331,9 +1258,8 @@ func (r *Registry) DeleteConnectorForActor(actorUserID, id string) error {
 				return err
 			}
 		}
-		return nil
 	}
-	return r.save()
+	return nil
 }
 
 func (r *Registry) ImportUserData(ownerUserID string, bundle account.UserDataBundle, replace bool) error {
