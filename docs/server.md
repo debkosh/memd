@@ -203,10 +203,13 @@ memd serve --create-super-admin alice
 ```
 
 The web UI does not expose a "make super admin" action for local accounts.
-Super admins open `/admin`, a separate Alpine app from the memory UI, to:
+Super admins open `/admin`, a separate app from the memory UI, to:
 
 - create regular local users, disable/enable accounts, reset passwords
 - configure OIDC single sign-on (issuer, redirect URI, client credentials, scopes)
+- switch remote terminals (termulaa rc) on or off
+- live-edit the doctrines sent to agents (in memory only)
+- set up the encrypted database backup
 
 For SSO, OIDC only authenticates cloud accounts. Super-admin access remains a
 local-account flow, and team ownership/admin roles are maintained inside memd
