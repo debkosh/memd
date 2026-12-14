@@ -12,7 +12,7 @@ What works today:
   while remote terminals are switched on. Desktop keeps a side navigation rail;
   smaller screens use a hamburger drawer. Each view is a route in the URL hash
   (`#/connectors`, `#/tasks?dir=<directory-id>`, …) for reloads and deep-links.
-- Structured-memory **features** per directory (toggled on the directory card):
+- Structured-memory **features** per directory (toggled on the directory's page):
   **Tasks** is built in — a Markdown-checklist grammar with a derived board,
   surfaced to agents in `memory_load` and shown in a cross-directory Tasks
   dashboard. **Calendar** is registered but coming soon. See
@@ -90,8 +90,8 @@ In the UI:
    manage this from the admin page.
 6. **Wire up agents.** Paste MCP URLs into MCP configs, use **Copy auth** when
    the client supports headers, or use **Copy skill** for HTTP connectors.
-7. **(Optional) enable features.** On a directory card, toggle **Tasks** to give
-   that directory structured task memory. The directory's **Tasks** button (and
+7. **(Optional) enable features.** On a directory's page, toggle **Tasks** to
+   give that directory structured task memory. The directory's **Tasks** button (and
    the top-level **Tasks** view) then shows the tasks of all tasks-enabled
    directories in one table, with checkboxes, due/priority/tag chips, and a
    quick-add row that can also start a new list. Disabling keeps the files; it

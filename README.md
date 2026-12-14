@@ -223,7 +223,7 @@ Who writes the directory branch directly:
   works on their own branch.
 - **A main connector is set:** that one connector writes the branch directly and
   *every* other connector — the owner's included — works on its own branch.
-  Pick it on the directory card → *Main connector*. It's handy for a single
+  Pick it on the directory's page → *Main connector*. It's handy for a single
   curator agent that merges and tidies, on a personal directory with several
   agents just as much as on a team one.
 
@@ -257,7 +257,7 @@ registered but coming soon. The framing is deliberate: a `tasks/` folder of
 Markdown checklists is the agent *remembering* what you need to do, as portable
 files you own — not a to-do SaaS.
 
-- **Toggle per directory** on the directory card. Enablement is DB-backed and
+- **Toggle per directory** on the directory's page. Enablement is DB-backed and
   independent of folder presence: **disabling keeps the folder and its files**, it
   just stops surfacing the feature and hides its dashboard. Enabling scaffolds
   `tasks/_feature.md`, a short preferences file layered on top of memd's built-in
