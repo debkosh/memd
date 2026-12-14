@@ -464,8 +464,9 @@ SQLite by default:
 Memory content stays in the user's folders or Git repositories. The database is
 the control plane, not the long-term memory store.
 
-Regular users can export/import their own directories and connectors from the
-web UI or CLI. These bundles include connector tokens, so treat them as secrets:
+Regular users can export/import their own directories and connectors through
+the signed-in `/api/data` endpoint or the CLI. These bundles include connector
+tokens, so treat them as secrets:
 
 ```bash
 # Export one SQL-backed user's directories/connectors.

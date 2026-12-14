@@ -85,12 +85,9 @@ In the UI:
    MCP or HTTP, which directories the connector can see, and whether write is
    allowed. memd generates a unique token and shows token-in-URL plus
    header-auth forms. Team owners/admins can mark a connector as team-scoped.
-5. **Import/export user data.** Signed-in users can export or import their own
-   directories and connectors from the Directories toolbar. Super admins do not
-   manage this from the admin page.
-6. **Wire up agents.** Paste MCP URLs into MCP configs, use **Copy auth** when
+5. **Wire up agents.** Paste MCP URLs into MCP configs, use **Copy auth** when
    the client supports headers, or use **Copy skill** for HTTP connectors.
-7. **(Optional) enable features.** On a directory's page, toggle **Tasks** to
+6. **(Optional) enable features.** On a directory's page, toggle **Tasks** to
    give that directory structured task memory. The directory's **Tasks** button (and
    the top-level **Tasks** view) then shows the tasks of all tasks-enabled
    directories in one table, with checkboxes, due/priority/tag chips, and a
@@ -258,8 +255,9 @@ team directory yet.
 ## User Data Import And Export
 
 Directories and connectors are scoped to the signed-in user. A normal user can
-export their own bundle from `/api/data` or the UI, then import it into another
-account. The bundle contains connector bearer tokens, so handle it as a secret.
+export their own bundle from `/api/data` while signed in, then import it into
+another account with a `POST` to the same path. The bundle contains connector
+bearer tokens, so handle it as a secret.
 Team scope is stripped from exported/imported user bundles so the bundle remains
 portable between regular users and does not leak team ownership metadata.
 
