@@ -221,18 +221,12 @@ func startBackend(t *testing.T) *backend {
 // agent mimics termulaa -rc: a pool of outbound WebSocket tunnels, each an
 // smux.Server whose accepted streams are spliced byte-for-byte to the local
 // backend. It parses no HTTP. Every tunnel of one agent carries the same
-// per-process instance id, and any close frame the server sends is recorded.
+// per-process instance id.
 type agent struct {
 	t        *testing.T
 	instance string
 	mu       sync.Mutex
 	conns    []*websocket.Conn
-	closes   []closeFrame
-}
-
-type closeFrame struct {
-	code int
-	text string
 }
 
 func newInstance(t *testing.T) string {
@@ -274,13 +268,6 @@ func startAgent(t *testing.T, r *rig, token string, backendAddr, backendPort str
 		if err != nil {
 			t.Fatalf("agent dial tunnel %d: %v (resp=%v)", i, err, resp)
 		}
-		prev := ws.CloseHandler()
-		ws.SetCloseHandler(func(code int, text string) error {
-			a.mu.Lock()
-			a.closes = append(a.closes, closeFrame{code: code, text: text})
-			a.mu.Unlock()
-			return prev(code, text)
-		})
 		a.mu.Lock()
 		a.conns = append(a.conns, ws)
 		a.mu.Unlock()
@@ -304,12 +291,6 @@ func startAgent(t *testing.T, r *rig, token string, backendAddr, backendPort str
 	waitFor(t, func() bool { return r.handler.hub.Tunnels(TokenAgentID(token)) == tunnels },
 		"agent pool registration")
 	return a
-}
-
-func (a *agent) closeFrames() []closeFrame {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return append([]closeFrame(nil), a.closes...)
 }
 
 // splice is the agent's whole data plane: dial loopback, pump bytes.
