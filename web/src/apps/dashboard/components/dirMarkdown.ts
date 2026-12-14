@@ -1,7 +1,7 @@
 // Minimal, safe Markdown renderer for the directory file viewer.
 //
 // Ported verbatim (behaviour-for-behaviour) from the Alpine build's
-// `renderMarkdown` family in server/internal/ui/assets/script.js. The whole
+// `renderMarkdown` family. The whole
 // source is entity-escaped before any tags are emitted and only a fixed tag set
 // is produced, so Markdown stored in memory files can never inject markup that
 // runs on the UI origin. Relative links become `data-rel` anchors the viewer
