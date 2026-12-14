@@ -444,10 +444,12 @@ roles are managed inside memd.
 ### Migrating existing accounts
 
 Pre-SSO accounts were created with a username and password. On a user's **first
-OIDC login**, memd creates a separate cloud account keyed by the token's
-`iss` + `sub`. It never links that cloud identity to an existing local account
-by username or email. Keep the local super-admin account for administration and
-assign any team roles inside memd after the cloud account exists.
+OIDC login**, memd creates a separate cloud account keyed by the configured
+provider and the token's `sub`. The `iss` URL is recorded but is not part of
+the key, so an IdP that moves to a new issuer URL keeps its accounts. memd never
+links that cloud identity to an existing local account by username or email.
+Keep the local super-admin account for administration and assign any team roles
+inside memd after the cloud account exists.
 
 ## Accounts, Data, And Migration
 
@@ -455,7 +457,7 @@ Configured mode stores control-plane metadata in `memd.db`, using cgo-free
 SQLite by default:
 
 - local users and Argon2id password hashes
-- OIDC identities (`iss` + `sub`, email) for SSO users, plus the stored OIDC config
+- OIDC identities (provider id + `sub`, issuer, email) for SSO users, plus the stored OIDC config
 - super-admin markers
 - teams, memberships, invite token hashes, and invite use records
 - user-owned directories and connectors, including connector bearer tokens and
