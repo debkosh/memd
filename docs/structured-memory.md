@@ -48,7 +48,7 @@ a `_feature.md` doctrine file:
 |---|---|---|
 | Doctrine | shipped in the server + a `_feature.md` overlay | a prose `_feature.md` is the whole doctrine |
 | Parsing | memd hardcodes the grammar | none |
-| Dashboard | rich custom UI (board, cards, checkboxes) | plain file browser |
+| Dashboard | rich custom UI (task table, checkboxes, chips) | plain file browser |
 
 Because only the built-ins are parsed (in code, not from the editable file), an
 agent refining the prose doctrine can never break the dashboard.
@@ -125,19 +125,20 @@ other: **code edits by surgical line operations, never blind re-serialization.**
 Checking a box in the UI rewrites *just that line* (`[ ]` → `[x]`); it does not
 parse the whole file to structs and write it back, so notes, formatting, and
 order survive. Parse-to-model is for display only. Each UI edit also carries the
-exact line it last saw, so a stale board can never toggle the wrong task.
+exact line it last saw, so a stale page can never toggle the wrong task.
 
 ## The Tasks dashboard (web UI)
 
 A top-level **Tasks** view (in the sidebar and mobile quick-switcher) shows every
-tasks-enabled directory you can see, grouped by directory:
+tasks-enabled directory you can see in one table:
 
-- **Board buckets** at the top of each group — Overdue, Due this week, Later, No
-  date.
-- **Per-list cards** with checkboxes, subtasks, and due / priority / tag chips.
-  Checking a box does the surgical line edit and re-derives the board.
-- **Add a task** to any list, and **New list** to create one.
-- **Hide completed** drops done tasks/subtasks from the lists (display-only; the
+- **One row per task**, with its directory and list, sorted by due date (overdue
+  and soonest first, undated last). Subtasks sit under their parent; rows carry
+  checkboxes, due / priority / tag chips, and any notes. Checking a box does the
+  surgical line edit and reloads the table.
+- **Add a task** from the row above the table: pick the directory and name the
+  list. An empty list means `inbox`; a new name starts a new list file.
+- **Hide completed** drops done tasks/subtasks from the table (display-only; the
   files keep them).
 - A **directory filter** narrows the view to one directory; a directory card's
   **Tasks** button jumps straight here pre-filtered to it.
@@ -146,7 +147,7 @@ tasks-enabled directory you can see, grouped by directory:
   other main view is a hash route too (`#/connectors`, …).
 
 Write access follows the same rules as the rest of the directory: the owner and
-write-role team members can edit; viewers see a read-only board.
+write-role team members can edit; viewers see a read-only table.
 
 ## Super-admin doctrine editor
 

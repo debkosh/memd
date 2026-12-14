@@ -158,7 +158,7 @@ Create an **HTTP connector** in the web UI for agents that can fetch URLs but ca
 | **MEMORY.md**| The directory's curated, sectioned index. Preloaded into every conversation.     |
 | **memory/**  | Detailed files, reached via `memory_read` (`.md`, `.html`, `.csv`, etc.).        |
 | **Feature** | An optional, togglable kind of *structured memory* for a directory — a self-describing folder (e.g. `tasks/`) with its own doctrine and, for built-ins, a rich dashboard. |
-| **Tasks**   | The first built-in feature: Markdown checklists with due dates, priorities, tags, and subtasks, plus a cross-directory board in the web UI. |
+| **Tasks**   | The first built-in feature: Markdown checklists with due dates, priorities, tags, and subtasks, plus a cross-directory task table in the web UI. |
 
 Super-admin accounts are for account administration only. They do not import,
 export, or own directories/connectors; create a regular user for actual memory
@@ -276,10 +276,10 @@ files you own — not a to-do SaaS.
   the user's `_feature.md` preferences arrive on demand via the
   `memory_feature_guide` tool — an agent that isn't touching tasks never pays
   for the tasks doctrine.
-- **Tasks dashboard:** a top-level **Tasks** view aggregates every tasks-enabled
-  directory, grouped and filterable by directory, with a deadline **board**
-  (Overdue / Due this week / Later / No date), per-list cards with checkboxes,
-  subtasks and due/priority/tag chips, add-task, new-list, and **Hide completed**.
+- **Tasks dashboard:** a top-level **Tasks** view shows every tasks-enabled
+  directory in one table, filterable by directory and sorted by due date, with
+  checkboxes, subtasks and due/priority/tag chips, a quick-add row (pick the
+  directory and list; a new list name starts a new list), and **Hide completed**.
   It is URL-persisted (`#/tasks?dir=<directory-id>`).
 - **The files are the single source of truth.** The agent, a human in a text
   editor, and the dashboard all share them; the dashboard edits by **surgical

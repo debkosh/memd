@@ -92,10 +92,10 @@ In the UI:
    the client supports headers, or use **Copy skill** for HTTP connectors.
 7. **(Optional) enable features.** On a directory card, toggle **Tasks** to give
    that directory structured task memory. The directory's **Tasks** button (and
-   the top-level **Tasks** view) then shows a board of open work across all
-   tasks-enabled directories, with checkboxes, due/priority/tag chips, and
-   add-task / new-list controls. Disabling keeps the files; it just hides the
-   feature. See [structured-memory.md](structured-memory.md).
+   the top-level **Tasks** view) then shows the tasks of all tasks-enabled
+   directories in one table, with checkboxes, due/priority/tag chips, and a
+   quick-add row that can also start a new list. Disabling keeps the files; it
+   just hides the feature. See [structured-memory.md](structured-memory.md).
 
 ## CLI
 
