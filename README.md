@@ -511,9 +511,9 @@ Security posture:
 - **No inbound ports on the user's machine.** The agent only dials out;
   termulaa itself stays bound to `127.0.0.1`.
 - **Tokens are minted behind memd's login**, HMAC-signed and stateless, expire
-  by default after 30 days (90 max), and are never logged (only a hash prefix
-  is). The key comes from `MEMD_RC_TOKEN_SECRET`, or is derived from
-  `MEMD_SESSION_SECRET`.
+  by default after 30 days (36500 at most, which in effect never expires), and
+  are never logged (only a hash prefix is). The key comes from
+  `MEMD_RC_TOKEN_SECRET`, or is derived from `MEMD_SESSION_SECRET`.
 - **Viewer pairing** moves the token from the URL into an `HttpOnly` cookie
   via a one-time `/?t=<token>` redirect, and every request on the view host is
   re-validated.
