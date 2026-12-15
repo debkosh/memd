@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/debkosh/memd/server/internal/account"
@@ -44,6 +45,8 @@ type Handler struct {
 	// backup is the encrypted-backup runner (internal/backup); nil when the
 	// runner could not be constructed at boot.
 	backup BackupController
+	// starting keeps two tabs from each making a new user's memory.
+	starting sync.Mutex
 }
 
 // BackupController is the runtime handle on the encrypted daily backup: the
@@ -116,6 +119,7 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("/api/teams", h.requireUser(h.teamsAPI))
 	mux.HandleFunc("/api/teams/", h.requireUser(h.teamAPI))
 	mux.HandleFunc("/api/team-invites/", h.teamInviteAPI)
+	mux.HandleFunc("/api/start", h.requireUser(h.startAPI))
 	mux.HandleFunc("/api/directories", h.requireUser(h.directoriesAPI))
 	mux.HandleFunc("/api/directories/", h.requireUser(h.directoryAPI))
 	mux.HandleFunc("/api/tasks", h.requireUser(h.tasksAllAPI))

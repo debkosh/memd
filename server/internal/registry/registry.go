@@ -226,6 +226,26 @@ func (r *Registry) ConnectorByToken(tok string) *Connector {
 	return nil
 }
 
+// MarkConnected records that an agent has used the connector, once.
+func (r *Registry) MarkConnected(c *Connector) {
+	if c.Connected {
+		return
+	}
+	r.mu.Lock()
+	for i := range r.cfg.Connectors {
+		if r.cfg.Connectors[i].ID == c.ID && r.cfg.Connectors[i].OwnerUserID == c.OwnerUserID {
+			r.cfg.Connectors[i].Connected = true
+		}
+	}
+	r.mu.Unlock()
+	if r.accounts == nil {
+		return
+	}
+	if err := r.accounts.MarkConnectorConnected(context.Background(), c.OwnerUserID, c.ID); err != nil {
+		logs.Warn("connector %s: record first use: %v", c.ID, err)
+	}
+}
+
 // DirectoriesForConnector returns the directories this connector can access.
 //
 // A connector reaches a directory when its owner owns the directory, or when

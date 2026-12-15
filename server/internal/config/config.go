@@ -216,6 +216,10 @@ type Connector struct {
 
 	Write     bool      `json:"write"`
 	CreatedAt time.Time `json:"created_at"`
+
+	// Connected is whether an agent has used the connector yet. It is this
+	// server's own record, so exports leave it out.
+	Connected bool `json:"-"`
 }
 
 const (

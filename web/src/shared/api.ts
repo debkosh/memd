@@ -46,6 +46,7 @@ import type {
   SessionResponse,
   SetTeamMemberRoleRequest,
   SetUserDisabledRequest,
+  StartState,
   TaskMutateRequest,
   TaskMutateResponse,
   Team,
@@ -513,6 +514,21 @@ export const data = {
       method: "POST",
       body: bundle as unknown as JsonBody,
     });
+  },
+};
+
+// --- Get started (ui/start.go) ----------------------------------------------
+
+export const start = {
+  // GET /api/start — ui.startAPI. How far the user is.
+  get(): Promise<StartState> {
+    return request<StartState>("/api/start");
+  },
+
+  // POST /api/start — ui.startAPI. Makes the user's first memory and its
+  // connector where they are missing, and answers as GET does.
+  make(): Promise<StartState> {
+    return request<StartState>("/api/start", { method: "POST" });
   },
 };
 

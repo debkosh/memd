@@ -13,7 +13,8 @@ function movedTo(path: string, url: string): RouteRecordRaw {
 }
 
 export const routes: RouteRecordRaw[] = [
-  { path: "/", redirect: "/directories" },
+  { path: "/", name: "home", component: () => import("./pages/Home.vue") },
+  { path: "/start", name: "start", component: () => import("./pages/Start.vue") },
   { path: "/info", name: "info", component: () => import("./pages/Info.vue") },
   { path: "/teams", name: "teams", component: () => import("./pages/Teams.vue") },
   { path: "/teams/:teamId", name: "team", component: () => import("./pages/TeamDetail.vue") },
@@ -27,5 +28,5 @@ export const routes: RouteRecordRaw[] = [
   movedTo("/notifications", termulaaURL),
   movedTo("/sync-buckets", synckoshURL),
   { path: "/invite/:token", name: "invite", component: () => import("./pages/InviteAccept.vue") },
-  { path: "/:pathMatch(.*)*", redirect: "/directories" },
+  { path: "/:pathMatch(.*)*", redirect: "/" },
 ];

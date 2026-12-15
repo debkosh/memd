@@ -483,6 +483,16 @@ func ensureUserConnectorColumns(ctx context.Context, tx *sql.Tx) error {
 			return err
 		}
 	}
+	if !cols["connected_at"] {
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE user_connectors ADD COLUMN connected_at TEXT`); err != nil {
+			return err
+		}
+		// Connectors from before this was kept are taken as in use, so their
+		// owners are not asked to set up an agent again.
+		if _, err := tx.ExecContext(ctx, `UPDATE user_connectors SET connected_at = updated_at`); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

@@ -466,6 +466,15 @@ func (l *Local) EnsureIndex(description string) error {
 	return atomicWriteFile(filepath.Join(l.rootEval, "MEMORY.md"), []byte(body), 0o644)
 }
 
+// starterNote is in a starter MEMORY.md until the first memory replaces it.
+const starterNote = "_(no memory yet"
+
+// IsStarterIndex reports whether a MEMORY.md still says it holds nothing, and
+// lists nothing either: an agent may add an entry and leave the note.
+func IsStarterIndex(raw []byte) bool {
+	return bytes.Contains(raw, []byte(starterNote)) && !bytes.Contains(raw, []byte("\n- "))
+}
+
 // starterMemoryMD returns the body for an empty-directory MEMORY.md stub.
 // The file carries both the server-managed memd: subtree (created via the
 // Page renderer for consistency) and the agent-managed last_reorganised /
@@ -484,7 +493,7 @@ This is the curated index. Detailed files live in top-level folders below — Ma
 
 Group entries under thematic H2 sections. Each entry is one line: a link to the file plus a concrete one-line description of what's in it. Curate, don't just list files.
 
-_(no memory yet — run a `+"`harvest`"+` pass to seed this from your existing sources, or write directly as durable knowledge accrues)_
+`+starterNote+` — run a `+"`harvest`"+` pass to seed this from your existing sources, or write directly as durable knowledge accrues)_
 `, description)
 	stats := MemdStats{
 		CreatedAt:  now,

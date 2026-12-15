@@ -25,7 +25,9 @@ func (s *Server) handleHTTP(w http.ResponseWriter, r *http.Request, prefix strin
 		return
 	}
 	if action == "" {
-		action = "skill"
+		action = "skill" // the owner copies this one from the dashboard
+	} else {
+		s.reg.MarkConnected(conn)
 	}
 
 	text, status := s.httpAction(conn, action, r)

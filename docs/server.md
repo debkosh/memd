@@ -63,6 +63,10 @@ memd serve
 
 The server starts and prints the web UI URL (default `http://127.0.0.1:7878`) — open it in your browser. It runs until you stop it.
 
+A regular user with no memory yet lands on **Get started**. It makes a local
+directory called "personal" and a connector to it, shows how to connect an agent,
+and follows along until that agent has saved something.
+
 In the UI:
 
 1. **Use the main views.** The app has How it works, Teams, Directories, Tasks,

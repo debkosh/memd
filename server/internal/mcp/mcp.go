@@ -150,6 +150,7 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request, prefix string) {
 		return
 	}
 
+	s.reg.MarkConnected(conn)
 	sid := strings.TrimSpace(r.Header.Get("Mcp-Session-Id"))
 	resp, newSID := s.dispatch(conn, &req, sid)
 	if resp == nil {

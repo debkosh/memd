@@ -1,6 +1,6 @@
 package account
 
-const latestSchemaVersion = 14
+const latestSchemaVersion = 15
 
 var schemaStatements = []string{
 	`CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -105,6 +105,7 @@ var schemaStatements = []string{
 		write INTEGER NOT NULL DEFAULT 0 CHECK (write IN (0, 1)),
 		created_at TEXT NOT NULL,
 		updated_at TEXT NOT NULL,
+		connected_at TEXT,
 		PRIMARY KEY (owner_user_id, id)
 	)`,
 	// directory_owner_user_id is the directory's owner, which differs from the

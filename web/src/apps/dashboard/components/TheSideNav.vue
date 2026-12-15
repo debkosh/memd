@@ -60,12 +60,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onMounted } from "vue";
+import { useRoute } from "vue-router";
 import logoLight from "@/shared/assets/logo-light.png";
 import logoDark from "@/shared/assets/logo-dark.png";
 import MIcon from "@/shared/components/MIcon.vue";
 import { useSession } from "@/shared/session";
 import { synckoshURL, termulaaURL } from "../elsewhere";
+import { useStart } from "../start";
 
 // Primary navigation: a persistent rail on desktop, a slide-in drawer on mobile.
 // Drawer visibility is owned by the shell and passed in as `open`; each link (and
@@ -75,6 +77,14 @@ defineProps<{ open: boolean; isMobile: boolean }>();
 const emit = defineEmits<{ (e: "close"): void }>();
 
 const { user, isSuperAdmin, logout } = useSession();
+// "Get started" stays in the nav until an agent is connected and has saved
+// something.
+const route = useRoute();
+const { unfinished, refresh } = useStart();
+onMounted(() => {
+  if (!isSuperAdmin.value) void refresh().catch(() => {});
+});
+
 const displayName = computed(() => {
   const u = user.value;
   return u ? u.display_name || u.username : "";
@@ -108,9 +118,11 @@ interface NavItem {
 }
 
 const items = computed<NavItem[]>(() => {
-  const list: NavItem[] = [
-    { to: "/info", icon: "info", label: "How it works", title: "How it works" },
-  ];
+  const list: NavItem[] = [];
+  if (route.name === "start" || unfinished.value) {
+    list.push({ to: "/start", icon: "crosshair", label: "Get started", title: "Get started" });
+  }
+  list.push({ to: "/info", icon: "info", label: "How it works", title: "How it works" });
   // Teams management is for regular users; super admins manage globally in /admin.
   if (!isSuperAdmin.value) {
     list.push({ to: "/teams", icon: "users", label: "Teams", title: "Teams" });

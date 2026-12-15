@@ -660,6 +660,18 @@ export interface UserDataBundle {
   connectors: ConnectorConfig[];
 }
 
+// --- Get started (ui/start.go) ---------------------------------------------
+
+// ui.startView — how far the user is. No `url` means no memory yet.
+export interface StartState {
+  directory_id?: string;
+  directory_name?: string;
+  hosted: boolean;
+  url?: string;
+  connected: boolean;
+  saved?: { path: string; text: string };
+}
+
 // --- Generic responses ----------------------------------------------------
 
 // The `{ "ok": true }` acknowledgement many mutating handlers return.

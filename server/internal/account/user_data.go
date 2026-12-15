@@ -187,7 +187,7 @@ func (s *Store) ListUserDirectories(ctx context.Context, ownerUserID string) ([]
 
 func (s *Store) ListUserConnectors(ctx context.Context, ownerUserID string) ([]config.Connector, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, team_id, attach_teams, name, kind, token, write, created_at
+		SELECT id, team_id, attach_teams, name, kind, token, write, created_at, connected_at
 		  FROM user_connectors
 		 WHERE owner_user_id = ?
 		 ORDER BY lower(name)`, ownerUserID)
@@ -207,12 +207,14 @@ func (s *Store) ListUserConnectors(ctx context.Context, ownerUserID string) ([]c
 		var teamID sql.NullString
 		var attachTeams string
 		var created string
-		if err := rows.Scan(&c.ID, &teamID, &attachTeams, &c.Name, &c.Kind, &c.Token, &write, &created); err != nil {
+		var connected sql.NullString
+		if err := rows.Scan(&c.ID, &teamID, &attachTeams, &c.Name, &c.Kind, &c.Token, &write, &created, &connected); err != nil {
 			return nil, err
 		}
 		c.Write = write != 0
 		c.AttachTeams = unmarshalStringList(attachTeams)
 		c.CreatedAt = mustParseTime(created)
+		c.Connected = connected.Valid
 		c.OwnerUserID = ownerUserID
 		if teamID.Valid {
 			c.TeamID = teamID.String
@@ -234,6 +236,14 @@ func (s *Store) ListUserConnectors(ctx context.Context, ownerUserID string) ([]c
 		out[i].DirectoryIDs = dirs
 	}
 	return out, nil
+}
+
+// MarkConnectorConnected records when an agent first used the connector.
+func (s *Store) MarkConnectorConnected(ctx context.Context, ownerUserID, id string) error {
+	_, err := s.db.ExecContext(ctx, `
+		UPDATE user_connectors SET connected_at = ? WHERE owner_user_id = ? AND id = ? AND connected_at IS NULL`,
+		nowString(), ownerUserID, id)
+	return err
 }
 
 func (s *Store) DeleteUserDirectory(ctx context.Context, ownerUserID, id string) error {
