@@ -22,10 +22,10 @@ import (
 	"github.com/debkosh/memd/server/internal/doctrine"
 	"github.com/debkosh/memd/server/internal/feature"
 	"github.com/debkosh/memd/server/internal/logs"
-	"github.com/debkosh/memd/server/internal/oidc"
 	"github.com/debkosh/memd/server/internal/pairing"
 	"github.com/debkosh/memd/server/internal/registry"
 	"github.com/debkosh/memd/server/internal/storage"
+	"github.com/debkosh/signin"
 )
 
 // The web UI is three independently-built Vue apps under dist/<app> (produced by
@@ -39,8 +39,7 @@ var distFS embed.FS
 type Handler struct {
 	reg      *registry.Registry
 	accounts *account.Store
-	sessions *SessionManager
-	oidc     *oidc.Manager
+	auth     *signin.Handler
 	live     *doctrine.Live // live-editable doctrines (super-admin only)
 	features *feature.Registry
 	baseURL  string
@@ -87,21 +86,16 @@ type BackupController interface {
 	Build(ctx context.Context) (backup.Archive, error)
 }
 
-// New builds the web UI handler. sessions carries the cookie-sealing key, oidc
-// is the runtime-swappable IdP provider (may be disabled), and live is the
-// in-memory doctrine store a super admin can edit at runtime.
-func New(reg *registry.Registry, accounts *account.Store, baseURL string, sessions *SessionManager, oidcMgr *oidc.Manager, live *doctrine.Live) *Handler {
-	if oidcMgr == nil {
-		oidcMgr = oidc.NewManager()
-	}
+// New builds the web UI handler. auth is sign-in, whose provider a super admin
+// sets at runtime, and live is the in-memory doctrine store they can edit.
+func New(reg *registry.Registry, accounts *account.Store, baseURL string, auth *signin.Handler, live *doctrine.Live) *Handler {
 	if live == nil {
 		live = doctrine.NewLive()
 	}
 	return &Handler{
 		reg:           reg,
 		accounts:      accounts,
-		sessions:      sessions,
-		oidc:          oidcMgr,
+		auth:          auth,
 		live:          live,
 		features:      feature.Builtins(),
 		baseURL:       baseURL,
@@ -155,8 +149,7 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("/api/session", h.sessionAPI)
 	mux.HandleFunc("/api/auth/login", h.loginAPI)
 	mux.HandleFunc("/api/auth/logout", h.logoutAPI)
-	mux.HandleFunc("/auth/login", h.oidcLogin)
-	mux.HandleFunc("/auth/callback", h.oidcCallback)
+	h.auth.Mount(mux)
 	mux.HandleFunc("/api/data", h.requireUser(h.userDataAPI))
 	// Phone-app pairing (apptokens.go). Redeem and session are unauthenticated
 	// mounts by design: redeem holds only a pairing code, session a bearer app

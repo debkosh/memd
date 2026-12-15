@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/debkosh/memd/server/internal/config"
+	"github.com/debkosh/signin"
 	_ "modernc.org/sqlite"
 )
 
@@ -30,9 +31,9 @@ const (
 
 var (
 	ErrNotInitialized     = errors.New("account database is not initialized")
-	ErrInvalidCredentials = errors.New("invalid username or password")
-	ErrAlreadyExists      = errors.New("already exists")
-	ErrNotFound           = errors.New("not found")
+	ErrInvalidCredentials = signin.ErrInvalidCredentials
+	ErrAlreadyExists      = signin.ErrAlreadyExists
+	ErrNotFound           = signin.ErrNotFound
 	ErrForbidden          = errors.New("forbidden")
 )
 
@@ -44,33 +45,18 @@ type DBConfig struct {
 }
 
 type Store struct {
+	*signin.Users
 	db  *sql.DB
 	cfg DBConfig
 }
 
-type User struct {
-	ID                string
-	Username          string
-	DisplayName       string
-	Email             string
-	ProviderID        string // stable provider-slot key; empty for local-only accounts
-	Issuer            string // OIDC `iss` at last login, display/audit only
-	Subject           string // OIDC `sub`; empty for local-only accounts
-	Disabled          bool
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
-	PasswordChangedAt time.Time
-	LastLoginAt       *time.Time
-	SuperAdmin        bool
-}
-
-// userColumns is the canonical projection used to populate a User via scanUser.
-// Keep the ordering in sync with scanUser.
-const userColumns = `u.id, u.username, u.display_name, u.disabled, u.created_at, u.updated_at, u.password_changed_at, u.last_login_at, u.email, u.issuer, u.subject, u.provider_id,
-	       CASE WHEN sa.user_id IS NULL THEN 0 ELSE 1 END`
-
-const userJoin = `FROM users u
-	  LEFT JOIN super_admins sa ON sa.user_id = u.id`
+// Users, their local passwords and their sign-in identities are kept by
+// signin, in this database.
+type (
+	User            = signin.User
+	CreateUserInput = signin.CreateUserInput
+	OIDCIdentity    = signin.OIDCIdentity
+)
 
 type Team struct {
 	ID              string
@@ -89,12 +75,6 @@ type TeamMember struct {
 	DisplayName string
 	Role        string
 	CreatedAt   time.Time
-}
-
-type CreateUserInput struct {
-	Username    string
-	Password    string
-	DisplayName string
 }
 
 type CreateTeamInput struct {
@@ -216,7 +196,7 @@ func Open(ctx context.Context, cfg DBConfig) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	return &Store{db: db, cfg: cfg}, nil
+	return &Store{Users: signin.NewUsers(db), db: db, cfg: cfg}, nil
 }
 
 func (s *Store) Config() DBConfig {
@@ -585,193 +565,6 @@ func backfillUserIssuerFromSettings(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-func (s *Store) HasSuperAdmin(ctx context.Context) (bool, error) {
-	if ok, err := s.IsInitialized(ctx); err != nil || !ok {
-		if err != nil {
-			return false, err
-		}
-		return false, ErrNotInitialized
-	}
-	var n int
-	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM super_admins`).Scan(&n); err != nil {
-		return false, err
-	}
-	return n > 0, nil
-}
-
-func (s *Store) CreateSuperAdmin(ctx context.Context, username, password string) (User, error) {
-	if ok, err := s.IsInitialized(ctx); err != nil || !ok {
-		if err != nil {
-			return User{}, err
-		}
-		return User{}, ErrNotInitialized
-	}
-	username = strings.TrimSpace(username)
-	if username == "" {
-		return User{}, errors.New("username is required")
-	}
-	passwordHash, err := hashPassword(password)
-	if err != nil {
-		return User{}, err
-	}
-	now := nowString()
-	user := User{
-		ID:                newID("usr"),
-		Username:          username,
-		CreatedAt:         mustParseTime(now),
-		UpdatedAt:         mustParseTime(now),
-		PasswordChangedAt: mustParseTime(now),
-		SuperAdmin:        true,
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return User{}, err
-	}
-	defer rollback(tx)
-	_, err = tx.ExecContext(ctx, `
-		INSERT INTO users(id, username, username_norm, password_hash, display_name, disabled, created_at, updated_at, password_changed_at)
-		VALUES (?, ?, ?, ?, '', 0, ?, ?, ?)`,
-		user.ID, user.Username, normalizeUsername(user.Username), passwordHash, now, now, now)
-	if err != nil {
-		if isUniqueErr(err) {
-			return User{}, ErrAlreadyExists
-		}
-		return User{}, err
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO super_admins(user_id, created_at, created_by_user_id) VALUES (?, ?, NULL)`, user.ID, now); err != nil {
-		return User{}, err
-	}
-	return user, tx.Commit()
-}
-
-func (s *Store) CreateLocalUser(ctx context.Context, in CreateUserInput) (User, error) {
-	if ok, err := s.IsInitialized(ctx); err != nil || !ok {
-		if err != nil {
-			return User{}, err
-		}
-		return User{}, ErrNotInitialized
-	}
-	username := strings.TrimSpace(in.Username)
-	if username == "" {
-		return User{}, errors.New("username is required")
-	}
-	passwordHash, err := hashPassword(in.Password)
-	if err != nil {
-		return User{}, err
-	}
-	now := nowString()
-	user := User{
-		ID:                newID("usr"),
-		Username:          username,
-		DisplayName:       strings.TrimSpace(in.DisplayName),
-		CreatedAt:         mustParseTime(now),
-		UpdatedAt:         mustParseTime(now),
-		PasswordChangedAt: mustParseTime(now),
-	}
-	_, err = s.db.ExecContext(ctx, `
-		INSERT INTO users(id, username, username_norm, password_hash, display_name, disabled, created_at, updated_at, password_changed_at)
-		VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)`,
-		user.ID, user.Username, normalizeUsername(user.Username), passwordHash, user.DisplayName, now, now, now)
-	if err != nil {
-		if isUniqueErr(err) {
-			return User{}, ErrAlreadyExists
-		}
-		return User{}, err
-	}
-	return user, nil
-}
-
-func (s *Store) SetUserDisabled(ctx context.Context, id string, disabled bool) error {
-	if ok, err := s.IsInitialized(ctx); err != nil || !ok {
-		if err != nil {
-			return err
-		}
-		return ErrNotInitialized
-	}
-	value := 0
-	if disabled {
-		value = 1
-	}
-	res, err := s.db.ExecContext(ctx, `UPDATE users SET disabled = ?, updated_at = ? WHERE id = ?`, value, nowString(), id)
-	if err != nil {
-		return err
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return ErrNotFound
-	}
-	return nil
-}
-
-func (s *Store) SetUserPassword(ctx context.Context, id, password string) error {
-	if ok, err := s.IsInitialized(ctx); err != nil || !ok {
-		if err != nil {
-			return err
-		}
-		return ErrNotInitialized
-	}
-	passwordHash, err := hashPassword(password)
-	if err != nil {
-		return err
-	}
-	now := nowString()
-	res, err := s.db.ExecContext(ctx, `UPDATE users SET password_hash = ?, password_changed_at = ?, updated_at = ? WHERE id = ?`, passwordHash, now, now, id)
-	if err != nil {
-		return err
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return ErrNotFound
-	}
-	return nil
-}
-
-func (s *Store) AuthenticateLocal(ctx context.Context, username, password string) (User, error) {
-	if ok, err := s.IsInitialized(ctx); err != nil || !ok {
-		if err != nil {
-			return User{}, err
-		}
-		return User{}, ErrNotInitialized
-	}
-	row := s.db.QueryRowContext(ctx, `
-		SELECT u.id, u.username, u.display_name, u.disabled, u.created_at, u.updated_at, u.password_changed_at, u.last_login_at, u.email, u.issuer, u.subject, u.provider_id, u.password_hash,
-		       CASE WHEN sa.user_id IS NULL THEN 0 ELSE 1 END
-		  FROM users u
-		  LEFT JOIN super_admins sa ON sa.user_id = u.id
-		 WHERE u.username_norm = ?`, normalizeUsername(username))
-	user, hash, err := scanUserWithHash(row)
-	if errors.Is(err, sql.ErrNoRows) {
-		return User{}, ErrInvalidCredentials
-	}
-	if err != nil {
-		return User{}, err
-	}
-	if user.Disabled {
-		return User{}, ErrInvalidCredentials
-	}
-	ok, err := verifyPassword(password, hash)
-	if err != nil || !ok {
-		if err != nil {
-			return User{}, err
-		}
-		return User{}, ErrInvalidCredentials
-	}
-	now := nowString()
-	if _, err := s.db.ExecContext(ctx, `UPDATE users SET last_login_at = ?, updated_at = ? WHERE id = ?`, now, now, user.ID); err != nil {
-		return User{}, err
-	}
-	t := mustParseTime(now)
-	user.LastLoginAt = &t
-	user.UpdatedAt = t
-	return user, nil
-}
-
 func (s *Store) CreateTeam(ctx context.Context, in CreateTeamInput) (Team, error) {
 	if ok, err := s.IsInitialized(ctx); err != nil || !ok {
 		if err != nil {
@@ -835,38 +628,6 @@ func (s *Store) AddTeamMember(ctx context.Context, teamID, userID, role, actorUs
 		return ErrAlreadyExists
 	}
 	return err
-}
-
-func (s *Store) UserByID(ctx context.Context, id string) (User, error) {
-	row := s.db.QueryRowContext(ctx, `
-		SELECT `+userColumns+`
-		  `+userJoin+`
-		 WHERE u.id = ?`, id)
-	user, err := scanUser(row)
-	if errors.Is(err, sql.ErrNoRows) {
-		return User{}, ErrNotFound
-	}
-	return user, err
-}
-
-func (s *Store) ListUsers(ctx context.Context) ([]User, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT `+userColumns+`
-		  `+userJoin+`
-		 ORDER BY lower(u.username)`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []User
-	for rows.Next() {
-		user, err := scanUser(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, user)
-	}
-	return out, rows.Err()
 }
 
 func (s *Store) ListTeams(ctx context.Context) ([]Team, error) {
@@ -982,42 +743,6 @@ func parseOptionalTime(raw sql.NullString) *time.Time {
 
 type userScanner interface {
 	Scan(dest ...any) error
-}
-
-func scanUser(row userScanner) (User, error) {
-	var u User
-	var disabled, superAdmin int
-	var created, updated, changed string
-	var last, subject sql.NullString
-	if err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &disabled, &created, &updated, &changed, &last, &u.Email, &u.Issuer, &subject, &u.ProviderID, &superAdmin); err != nil {
-		return User{}, err
-	}
-	u.Disabled = disabled != 0
-	u.CreatedAt = mustParseTime(created)
-	u.UpdatedAt = mustParseTime(updated)
-	u.PasswordChangedAt = mustParseTime(changed)
-	u.LastLoginAt = parseOptionalTime(last)
-	u.Subject = subject.String
-	u.SuperAdmin = superAdmin != 0
-	return u, nil
-}
-
-func scanUserWithHash(row userScanner) (User, string, error) {
-	var u User
-	var disabled, superAdmin int
-	var created, updated, changed, hash string
-	var last, subject sql.NullString
-	if err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &disabled, &created, &updated, &changed, &last, &u.Email, &u.Issuer, &subject, &u.ProviderID, &hash, &superAdmin); err != nil {
-		return User{}, "", err
-	}
-	u.Disabled = disabled != 0
-	u.CreatedAt = mustParseTime(created)
-	u.UpdatedAt = mustParseTime(updated)
-	u.PasswordChangedAt = mustParseTime(changed)
-	u.LastLoginAt = parseOptionalTime(last)
-	u.Subject = subject.String
-	u.SuperAdmin = superAdmin != 0
-	return u, hash, nil
 }
 
 func isUniqueErr(err error) bool {

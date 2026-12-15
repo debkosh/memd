@@ -91,18 +91,6 @@ func (b UserDataBundle) validate() error {
 	return nil
 }
 
-func (s *Store) UserByUsername(ctx context.Context, username string) (User, error) {
-	row := s.db.QueryRowContext(ctx, `
-		SELECT `+userColumns+`
-		  `+userJoin+`
-		 WHERE u.username_norm = ?`, normalizeUsername(username))
-	user, err := scanUser(row)
-	if errors.Is(err, sql.ErrNoRows) {
-		return User{}, ErrNotFound
-	}
-	return user, err
-}
-
 func (s *Store) ExportUserData(ctx context.Context, ownerUserID string) (UserDataBundle, error) {
 	if err := s.EnsureUserDataOwner(ctx, ownerUserID); err != nil {
 		return UserDataBundle{}, err

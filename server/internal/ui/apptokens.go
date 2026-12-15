@@ -88,11 +88,7 @@ func (h *Handler) appRedeemAPI(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, http.StatusInternalServerError, err)
 		return
 	}
-	if err := h.sessions.Issue(w, r, sessionData{
-		UserID:     user.ID,
-		Username:   user.Username,
-		SuperAdmin: user.SuperAdmin,
-	}); err != nil {
+	if err := h.auth.SignIn(w, r, user); err != nil {
 		httpErr(w, http.StatusInternalServerError, err)
 		return
 	}
@@ -118,11 +114,7 @@ func (h *Handler) appSessionAPI(w http.ResponseWriter, r *http.Request) {
 	if err := h.accounts.TouchAppToken(r.Context(), tok.ID); err != nil {
 		logs.Warn("app token touch failed (id=%s): %v", tok.ID, err)
 	}
-	if err := h.sessions.Issue(w, r, sessionData{
-		UserID:     user.ID,
-		Username:   user.Username,
-		SuperAdmin: user.SuperAdmin,
-	}); err != nil {
+	if err := h.auth.SignIn(w, r, user); err != nil {
 		httpErr(w, http.StatusInternalServerError, err)
 		return
 	}

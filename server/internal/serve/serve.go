@@ -19,12 +19,13 @@ import (
 	"github.com/debkosh/memd/server/internal/feature"
 	"github.com/debkosh/memd/server/internal/logs"
 	"github.com/debkosh/memd/server/internal/mcp"
-	"github.com/debkosh/memd/server/internal/registry"
 	"github.com/debkosh/memd/server/internal/notifychannel"
+	"github.com/debkosh/memd/server/internal/registry"
 	"github.com/debkosh/memd/server/internal/syncbucket"
 	"github.com/debkosh/memd/server/internal/tunnel"
 	"github.com/debkosh/memd/server/internal/ui"
 	"github.com/debkosh/memd/server/internal/version"
+	"github.com/debkosh/signin"
 	"golang.org/x/term"
 )
 
@@ -69,17 +70,17 @@ func RunOptions(opts Options) error {
 	}
 	baseURL := fmt.Sprintf("http://%s", addr)
 
-	sessions, err := ui.NewSessionManager(os.Getenv("MEMD_SESSION_SECRET"), sessionMaxAge())
+	auth, err := signin.New(signin.Config{
+		Name: "memd", Users: accountStore.Users, Secret: os.Getenv("MEMD_SESSION_SECRET"), SessionTTL: sessionMaxAge(),
+		Log: logs.Info,
+	})
 	if err != nil {
-		return fmt.Errorf("init sessions: %w", err)
+		return fmt.Errorf("init sign-in: %w", err)
 	}
-	if sessions.Ephemeral() {
+	if auth.Ephemeral() {
 		logs.Warn("MEMD_SESSION_SECRET is not set; using an ephemeral session key (logins reset on restart)")
 	}
-	oidcMgr := ui.LoadOIDCFromStore(ctx, accountStore)
-	if oidcMgr.Enabled() {
-		logs.Info("OIDC SSO enabled")
-	}
+	ui.LoadOIDC(ctx, accountStore, auth)
 
 	features := feature.Builtins()
 	live := doctrine.NewLive()
@@ -90,7 +91,7 @@ func RunOptions(opts Options) error {
 	mcpSrv := mcp.New(reg, live, features, "memd", version.Value)
 	mcpSrv.Mount(mux, "/mcp/")
 	mcpSrv.MountHTTP(mux, "/http/")
-	uiHandler := ui.New(reg, accountStore, baseURL, sessions, oidcMgr, live)
+	uiHandler := ui.New(reg, accountStore, baseURL, auth, live)
 	uiHandler.Mount(mux)
 
 	// Sync buckets (synckosh) at /sync, each reached with its token, and the

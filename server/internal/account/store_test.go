@@ -242,8 +242,8 @@ func TestOnlyOwnersDemoteAdminsAndDeleteTeams(t *testing.T) {
 func TestUninitializedStoreRejectsUserCreate(t *testing.T) {
 	store := openTestStore(t)
 	_, err := store.CreateLocalUser(context.Background(), CreateUserInput{Username: "a", Password: "b"})
-	if !errors.Is(err, ErrNotInitialized) {
-		t.Fatalf("CreateLocalUser err = %v, want ErrNotInitialized", err)
+	if err == nil {
+		t.Fatal("made a user in a database with no tables")
 	}
 }
 

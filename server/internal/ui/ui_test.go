@@ -14,8 +14,8 @@ import (
 	"github.com/debkosh/memd/server/internal/account"
 	"github.com/debkosh/memd/server/internal/config"
 	"github.com/debkosh/memd/server/internal/logs"
-	"github.com/debkosh/memd/server/internal/oidc"
 	"github.com/debkosh/memd/server/internal/registry"
+	"github.com/debkosh/signin"
 )
 
 func TestLogsAPIIsNotCached(t *testing.T) {
@@ -27,13 +27,13 @@ func TestLogsAPIIsNotCached(t *testing.T) {
 		t.Fatalf("CreateSuperAdmin: %v", err)
 	}
 	mux := http.NewServeMux()
-	handler := New(reg, accounts, "http://127.0.0.1:7878", newTestSessions(t), oidc.NewManager(), nil)
+	handler := New(reg, accounts, "http://127.0.0.1:7878", newTestAuth(t, accounts), nil)
 	handler.Mount(mux)
 
 	logs.Info("activity polling regression marker")
 	req := httptest.NewRequest(http.MethodGet, "/api/logs?since=-1", nil)
 	recForCookie := httptest.NewRecorder()
-	if err := handler.sessions.Issue(recForCookie, req, sessionData{UserID: admin.ID, Username: admin.Username, SuperAdmin: admin.SuperAdmin}); err != nil {
+	if err := handler.auth.Issue(recForCookie, req, signin.Session{UserID: admin.ID, Username: admin.Username, SuperAdmin: admin.SuperAdmin}); err != nil {
 		t.Fatalf("Issue session: %v", err)
 	}
 	for _, cookie := range recForCookie.Result().Cookies() {
@@ -105,7 +105,7 @@ func TestAdminUsersRejectsRegularUser(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/api/admin/users", nil)
 	recForCookie := httptest.NewRecorder()
-	if err := handler.sessions.Issue(recForCookie, req, sessionData{UserID: regular.ID, Username: regular.Username, SuperAdmin: regular.SuperAdmin}); err != nil {
+	if err := handler.auth.Issue(recForCookie, req, signin.Session{UserID: regular.ID, Username: regular.Username, SuperAdmin: regular.SuperAdmin}); err != nil {
 		t.Fatalf("Issue session: %v", err)
 	}
 	for _, cookie := range recForCookie.Result().Cookies() {
@@ -128,7 +128,7 @@ func TestUserDataAPIRejectsSuperAdmin(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/api/data", nil)
 	recForCookie := httptest.NewRecorder()
-	if err := handler.sessions.Issue(recForCookie, req, sessionData{UserID: admin.ID, Username: admin.Username, SuperAdmin: admin.SuperAdmin}); err != nil {
+	if err := handler.auth.Issue(recForCookie, req, signin.Session{UserID: admin.ID, Username: admin.Username, SuperAdmin: admin.SuperAdmin}); err != nil {
 		t.Fatalf("Issue session: %v", err)
 	}
 	for _, cookie := range recForCookie.Result().Cookies() {
@@ -401,7 +401,7 @@ func newTestUI(t *testing.T, accounts *account.Store) (*http.ServeMux, *Handler)
 	reg := registry.NewEphemeral()
 	t.Cleanup(func() { _ = reg.Close() })
 	mux := http.NewServeMux()
-	handler := New(reg, accounts, "http://127.0.0.1:7878", newTestSessions(t), oidc.NewManager(), nil)
+	handler := New(reg, accounts, "http://127.0.0.1:7878", newTestAuth(t, accounts), nil)
 	handler.Mount(mux)
 	return mux, handler
 }
@@ -409,7 +409,7 @@ func newTestUI(t *testing.T, accounts *account.Store) (*http.ServeMux, *Handler)
 func addSession(t *testing.T, handler *Handler, req *http.Request, user account.User) {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	if err := handler.sessions.Issue(rec, req, sessionData{UserID: user.ID, Username: user.Username, SuperAdmin: user.SuperAdmin}); err != nil {
+	if err := handler.auth.Issue(rec, req, signin.Session{UserID: user.ID, Username: user.Username, SuperAdmin: user.SuperAdmin}); err != nil {
 		t.Fatalf("Issue session: %v", err)
 	}
 	for _, cookie := range rec.Result().Cookies() {
@@ -417,11 +417,11 @@ func addSession(t *testing.T, handler *Handler, req *http.Request, user account.
 	}
 }
 
-func newTestSessions(t *testing.T) *SessionManager {
+func newTestAuth(t *testing.T, accounts *account.Store) *signin.Handler {
 	t.Helper()
-	sm, err := NewSessionManager("test-secret-key", 0)
+	auth, err := signin.New(signin.Config{Name: "memd", Users: accounts.Users, Secret: "test-secret-key"})
 	if err != nil {
-		t.Fatalf("NewSessionManager: %v", err)
+		t.Fatal(err)
 	}
-	return sm
+	return auth
 }

@@ -13,7 +13,6 @@ import (
 
 	"github.com/debkosh/memd/server/internal/account"
 	"github.com/debkosh/memd/server/internal/config"
-	"github.com/debkosh/memd/server/internal/oidc"
 	"github.com/debkosh/memd/server/internal/registry"
 )
 
@@ -56,7 +55,7 @@ func newTasksFixture(t *testing.T) (*http.ServeMux, *Handler, account.User, stri
 	}
 
 	mux := http.NewServeMux()
-	handler := New(reg, accounts, "http://127.0.0.1:7878", newTestSessions(t), oidc.NewManager(), nil)
+	handler := New(reg, accounts, "http://127.0.0.1:7878", newTestAuth(t, accounts), nil)
 	handler.Mount(mux)
 	return mux, handler, user, dirID, root
 }

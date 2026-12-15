@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/debkosh/memd/server/internal/account"
 	"github.com/debkosh/memd/server/internal/logs"
-	"github.com/debkosh/memd/server/internal/oidc"
+	"github.com/debkosh/signin"
 )
 
 // oidcConfigView is the admin-facing representation of the OIDC settings. The
@@ -35,7 +36,7 @@ func (h *Handler) adminOIDCAPI(w http.ResponseWriter, r *http.Request) {
 			httpErr(w, http.StatusInternalServerError, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"oidc": viewFromSettings(settings, h.oidcEnabled())})
+		writeJSON(w, http.StatusOK, map[string]any{"oidc": viewFromSettings(settings, h.auth.Provider() != nil)})
 	case http.MethodPut:
 		h.updateOIDC(w, r)
 	default:
@@ -91,7 +92,7 @@ func (h *Handler) updateOIDC(w http.ResponseWriter, r *http.Request) {
 			httpErr(w, http.StatusInternalServerError, err)
 			return
 		}
-		h.oidc.Disable()
+		h.auth.SetProvider(nil, "")
 		logs.Info("oidc disabled by super admin")
 		writeJSON(w, http.StatusOK, map[string]any{"oidc": viewFromSettings(settings, false)})
 		return
@@ -103,8 +104,9 @@ func (h *Handler) updateOIDC(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Validate by performing discovery before persisting, and swap the live
-	// provider only if it succeeds.
-	if err := h.oidc.Configure(r.Context(), configFromSettings(settings)); err != nil {
+	// provider only once it is saved.
+	provider, err := signin.NewProvider(r.Context(), configFromSettings(settings))
+	if err != nil {
 		httpErr(w, http.StatusBadGateway, err)
 		return
 	}
@@ -122,6 +124,7 @@ func (h *Handler) updateOIDC(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, http.StatusInternalServerError, err)
 		return
 	}
+	h.auth.SetProvider(provider, saved.ProviderID)
 	writeJSON(w, http.StatusOK, map[string]any{"oidc": viewFromSettings(saved, true)})
 }
 
@@ -160,14 +163,14 @@ func (h *Handler) adminOIDCRelinkAPI(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"adopted": adopted, "skipped": skipped})
 }
 
-// configFromSettings maps the persisted settings to a normalized oidc.Config.
-func configFromSettings(s account.OIDCSettings) oidc.Config {
-	return oidc.Config{
+// configFromSettings maps the persisted settings to a normalized signin.OIDC.
+func configFromSettings(s account.OIDCSettings) signin.OIDC {
+	return signin.OIDC{
 		IssuerURL:             strings.TrimRight(strings.TrimSpace(s.IssuerURL), "/"),
 		ClientID:              strings.TrimSpace(s.ClientID),
 		ClientSecret:          s.ClientSecret,
 		RedirectURI:           strings.TrimSpace(s.RedirectURI),
-		Scopes:                oidc.ParseScopes(s.Scopes),
+		Scopes:                signin.ParseScopes(s.Scopes),
 		PostLogoutRedirectURI: strings.TrimSpace(s.PostLogoutRedirectURI),
 	}
 }
@@ -185,43 +188,51 @@ func viewFromSettings(s account.OIDCSettings, active bool) oidcConfigView {
 	}
 }
 
-// LoadOIDCFromStore initializes the manager from persisted settings at startup,
-// seeding them from environment variables on first boot when none are stored.
-// It returns the manager (OIDC may be disabled) and never fails startup on a
-// provider/discovery error — it logs and leaves OIDC disabled so the local
-// login path keeps working.
-func LoadOIDCFromStore(ctx context.Context, store *account.Store) *oidc.Manager {
-	mgr := oidc.NewManager()
+// LoadOIDC sets auth's provider from the stored settings at startup. When the
+// provider can't be reached it logs that and leaves local login only.
+func LoadOIDC(ctx context.Context, store *account.Store, auth *signin.Handler) {
 	settings, ok, err := store.GetOIDCSettings(ctx)
 	if err != nil {
 		logs.Warn("read oidc settings: %v", err)
-		return mgr
+		return
 	}
 	if !ok {
 		// First boot: seed from environment if provided.
 		if seeded, seededOK := seedOIDCFromEnv(); seededOK {
-			settings = seeded
-			if err := store.SaveOIDCSettings(ctx, settings); err != nil {
+			if err := store.SaveOIDCSettings(ctx, seeded); err != nil {
 				logs.Warn("seed oidc settings from env: %v", err)
+				return
+			}
+			if settings, _, err = store.GetOIDCSettings(ctx); err != nil {
+				logs.Warn("read oidc settings: %v", err)
+				return
 			}
 		}
 	}
 	if !settings.Enabled {
-		return mgr
+		return
 	}
-	if err := mgr.Configure(ctx, configFromSettings(settings)); err != nil {
+	provider, err := signin.NewProvider(ctx, configFromSettings(settings))
+	if err != nil {
 		logs.Warn("oidc discovery failed; SSO disabled until reconfigured: %v", err)
+		return
 	}
-	return mgr
+	auth.SetProvider(provider, settings.ProviderID)
+	logs.Info("OIDC SSO enabled")
 }
 
 // seedOIDCFromEnv converts environment configuration into persisted settings.
 func seedOIDCFromEnv() (account.OIDCSettings, bool) {
-	cfg, configured, err := oidc.ConfigFromEnv()
-	if err != nil || !configured {
-		if err != nil {
-			logs.Warn("oidc env config: %v", err)
-		}
+	redirect := strings.TrimSpace(os.Getenv("OIDC_REDIRECT_URI"))
+	cfg, configured, err := signin.OIDCFromEnv(strings.TrimSuffix(redirect, "/auth/callback"))
+	if err == nil && configured && redirect == "" {
+		err = errors.New("OIDC_REDIRECT_URI is not set")
+	}
+	if err != nil {
+		logs.Warn("oidc env config: %v", err)
+		return account.OIDCSettings{}, false
+	}
+	if !configured {
 		return account.OIDCSettings{}, false
 	}
 	return account.OIDCSettings{
@@ -229,8 +240,8 @@ func seedOIDCFromEnv() (account.OIDCSettings, bool) {
 		IssuerURL:             cfg.IssuerURL,
 		ClientID:              cfg.ClientID,
 		ClientSecret:          cfg.ClientSecret,
-		RedirectURI:           cfg.RedirectURI,
+		RedirectURI:           redirect,
 		Scopes:                strings.Join(cfg.Scopes, " "),
-		PostLogoutRedirectURI: cfg.PostLogoutRedirectURI,
+		PostLogoutRedirectURI: strings.TrimSpace(os.Getenv("OIDC_POST_LOGOUT_REDIRECT_URI")),
 	}, true
 }

@@ -65,8 +65,8 @@ func TestAppPairRedeemAndSessionFlow(t *testing.T) {
 		t.Fatalf("redeem user = %+v, want ada", redeemBody.User)
 	}
 	// Redeem sets a usable session cookie.
-	sessionCookie := cookieByName(t, redeemRec, sessionCookieName)
-	if data, ok := handler.sessions.Read(requestWithCookie(sessionCookie)); !ok || data.UserID != user.ID {
+	sessionCookie := cookieByName(t, redeemRec, "memd_session")
+	if data, ok := handler.auth.Read(requestWithCookie(sessionCookie)); !ok || data.UserID != user.ID {
 		t.Fatalf("redeem session cookie unreadable or wrong user: ok=%v data=%+v", ok, data)
 	}
 
@@ -86,8 +86,8 @@ func TestAppPairRedeemAndSessionFlow(t *testing.T) {
 	if sessRec.Code != http.StatusOK {
 		t.Fatalf("session status = %d, body=%s", sessRec.Code, sessRec.Body.String())
 	}
-	fresh := cookieByName(t, sessRec, sessionCookieName)
-	if data, ok := handler.sessions.Read(requestWithCookie(fresh)); !ok || data.UserID != user.ID {
+	fresh := cookieByName(t, sessRec, "memd_session")
+	if data, ok := handler.auth.Read(requestWithCookie(fresh)); !ok || data.UserID != user.ID {
 		t.Fatalf("app session cookie unreadable or wrong user: ok=%v data=%+v", ok, data)
 	}
 	// The fresh cookie authenticates a normal session-guarded API.
