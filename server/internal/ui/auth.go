@@ -25,9 +25,8 @@ type sessionUser struct {
 
 type authContextKey struct{}
 
-// authConfig tells the front-end which sign-in options to render. Local login is
-// always available as a backup for super-admin-created accounts; SSO is the
-// default flow when an IdP is configured.
+// authConfig tells the front-end which sign-in to show: the IdP's when one is
+// configured, the local form otherwise. Local users can always use /auth/local.
 type authConfig struct {
 	OIDCEnabled bool `json:"oidc_enabled"`
 }
@@ -133,37 +132,16 @@ func sessionUserFromAccount(user account.User) sessionUser {
 }
 
 func (h *Handler) adminUsersAPI(w http.ResponseWriter, r *http.Request) {
-	switch r.Method {
-	case http.MethodGet:
-		users, err := h.accounts.ListUsers(r.Context())
-		if err != nil {
-			httpErr(w, http.StatusInternalServerError, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"users": userViews(users)})
-	case http.MethodPost:
-		var body struct {
-			Username    string `json:"username"`
-			Password    string `json:"password"`
-			DisplayName string `json:"display_name"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			httpErr(w, http.StatusBadRequest, err)
-			return
-		}
-		user, err := h.accounts.CreateLocalUser(r.Context(), account.CreateUserInput{
-			Username:    body.Username,
-			Password:    body.Password,
-			DisplayName: body.DisplayName,
-		})
-		if err != nil {
-			httpErr(w, statusForAccountError(err), err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"user": userView(user)})
-	default:
+	if r.Method != http.MethodGet {
 		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
 	}
+	users, err := h.accounts.ListUsers(r.Context())
+	if err != nil {
+		httpErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"users": userViews(users)})
 }
 
 func (h *Handler) adminUserAPI(w http.ResponseWriter, r *http.Request) {
@@ -197,19 +175,6 @@ func (h *Handler) adminUserAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		logs.Info("super admin unlinked SSO identity from user id=%s", id)
-		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-	case action == "password" && r.Method == http.MethodPost:
-		var body struct {
-			Password string `json:"password"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			httpErr(w, http.StatusBadRequest, err)
-			return
-		}
-		if err := h.accounts.SetUserPassword(r.Context(), id, body.Password); err != nil {
-			httpErr(w, statusForAccountError(err), err)
-			return
-		}
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)

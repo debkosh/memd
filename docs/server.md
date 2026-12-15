@@ -18,9 +18,9 @@ What works today:
   [structured-memory.md](structured-memory.md).
 - Web UI for managing directories and MCP/HTTP connectors. Each connector gets a bearer token credential; token-in-URL remains supported for local/legacy use.
 - Configured mode bootstraps a local account/team metadata database. The default database is cgo-free SQLite; `MEMD_DATABASE_URL` can point at another SQL URL once additional drivers are linked.
-- The web UI requires login: local accounts (super-admin created) or
-  IdP-agnostic OIDC single sign-on. Super admins open `/admin` to create users,
-  disable/enable accounts, reset passwords, and configure SSO.
+- The web UI requires login: local accounts (`memd user add`) or
+  IdP-agnostic OIDC single sign-on. Super admins open `/admin` to
+  disable/enable accounts and configure SSO.
 - Regular users can create teams, invite other regular users with copyable
   invite links, and mark selected directories/connectors as team-scoped.
 - MCP Streamable HTTP, the five workflows (`reorganise`, `harvest`, `dream`, `recall`, `housekeep`), managed file stats for Markdown/HTML.
@@ -98,6 +98,7 @@ In the UI:
 memd <directory>             # quick mode
 memd serve [--port PORT]     # configured mode + web UI
 memd serve --init-db         # initialize account DB, prompting for first super admin
+memd user add NAME [--admin] # add a local user; also passwd, disable, enable, list
 memd data export --user USER --out FILE
 memd data import --user USER --in FILE [--replace]
 memd data export-legacy-config --out FILE
@@ -128,9 +129,9 @@ MEMD_CREATE_SUPER_ADMIN_USERNAME=sudi \
 MEMD_CREATE_SUPER_ADMIN_PASSWORD='change-me' \
 memd serve
 
-# Add another super admin from the server process only. There is no API route
-# for creating super admins.
-memd serve --create-super-admin alice
+# Add users from the command line only. There is no API route for it.
+memd user add alice --admin
+memd user add bob
 ```
 
 Prefer the password prompt or `MEMD_CREATE_SUPER_ADMIN_PASSWORD` over
@@ -185,25 +186,25 @@ endpoints still use connector bearer tokens; they do not use browser sessions.
 
 memd supports two sign-in methods:
 
-- **Local accounts** — username/password, created by a super admin. There is no
-  self-signup. This is the default when no IdP is configured, and a backup when
-  SSO is on.
+- **Local accounts** — username/password, added with `memd user add`. There is no
+  self-signup. The login page shows their form when no IdP is configured; with
+  SSO on they sign in at `/auth/local`.
 - **Single sign-on (OIDC)** — any OpenID Connect provider. Configured by a super
   admin in `/admin` → *Single sign-on*; see the
   [Authentication & SSO section in the README](../README.md#authentication--sso-oidc).
   Users are keyed on the `sub` claim and auto-provisioned on first login.
 
-The first super admin is created by the server startup process (this is also the
-SSO bootstrap — sign in locally once, then configure your IdP):
+The first super admin is also the SSO bootstrap: sign in locally once, then
+configure your IdP.
 
 ```bash
-memd serve --create-super-admin alice
+memd user add alice --admin
 ```
 
 The web UI does not expose a "make super admin" action for local accounts.
 Super admins open `/admin`, a separate app from the memory UI, to:
 
-- create regular local users, disable/enable accounts, reset passwords
+- disable/enable accounts and unlink SSO identities
 - configure OIDC single sign-on (issuer, redirect URI, client credentials, scopes)
 - live-edit the doctrines sent to agents (in memory only)
 - set up the encrypted database backup

@@ -56,7 +56,7 @@ func TestLogsAPIIsNotCached(t *testing.T) {
 	}
 }
 
-func TestLoginAndAdminCreateUser(t *testing.T) {
+func TestLoginAndAdminListsUsers(t *testing.T) {
 	accounts := openTestAccountStore(t)
 	admin, err := accounts.CreateSuperAdmin(context.Background(), "admin", "correct horse battery staple")
 	if err != nil {
@@ -74,21 +74,24 @@ func TestLoginAndAdminCreateUser(t *testing.T) {
 		t.Fatalf("login did not set a session cookie for %s", admin.Username)
 	}
 
-	createReq := httptest.NewRequest(http.MethodPost, "/api/admin/users", bytes.NewBufferString(`{"username":"friend","password":"friend-pass","display_name":"Friend"}`))
-	for _, cookie := range loginRec.Result().Cookies() {
-		createReq.AddCookie(cookie)
+	send := func(method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		for _, cookie := range loginRec.Result().Cookies() {
+			req.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec
 	}
-	createRec := httptest.NewRecorder()
-	mux.ServeHTTP(createRec, createReq)
-	if createRec.Code != http.StatusOK {
-		t.Fatalf("create user status = %d, body=%s", createRec.Code, createRec.Body.String())
+	if rec := send(http.MethodGet, "/api/admin/users", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"username":"admin"`) {
+		t.Fatalf("list users: %d %s", rec.Code, rec.Body.String())
 	}
-	user, err := accounts.AuthenticateLocal(context.Background(), "friend", "friend-pass")
-	if err != nil {
-		t.Fatalf("created user cannot log in: %v", err)
+	// Users are made and passwords set with "memd user" only.
+	if rec := send(http.MethodPost, "/api/admin/users", `{"username":"friend","password":"friend-pass"}`); rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("create user: %d", rec.Code)
 	}
-	if user.SuperAdmin {
-		t.Fatalf("API-created users must not be super admins")
+	if rec := send(http.MethodPost, "/api/admin/users/"+admin.ID+"/password", `{"password":"another password"}`); rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("set password: %d", rec.Code)
 	}
 }
 

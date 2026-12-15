@@ -9,11 +9,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/debkosh/memd/server/internal/account"
 	"github.com/debkosh/memd/server/internal/backup"
 	"github.com/debkosh/memd/server/internal/migrate"
 	"github.com/debkosh/memd/server/internal/quick"
 	"github.com/debkosh/memd/server/internal/serve"
 	"github.com/debkosh/memd/server/internal/version"
+	"github.com/debkosh/signin"
 	"golang.org/x/term"
 )
 
@@ -35,6 +37,8 @@ func run(args []string) error {
 		return runServe(args[1:])
 	case "data":
 		return runData(args[1:])
+	case "user":
+		return runUser(args[1:])
 	case "backup":
 		return runBackup(args[1:])
 	case "version", "--version", "-v":
@@ -89,6 +93,31 @@ func runData(args []string) error {
 	default:
 		return fmt.Errorf("unknown data command: %s", args[0])
 	}
+}
+
+// runUser manages local users in the account database, and makes that database
+// when there is none yet, so the first user can be added before memd first runs.
+func runUser(args []string) error {
+	ctx := context.Background()
+	cfg, err := account.ConfigFromEnv()
+	if err != nil {
+		return err
+	}
+	store, err := account.Open(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	ready, err := store.IsInitialized(ctx)
+	if err != nil {
+		return err
+	}
+	if !ready {
+		if err := store.Init(ctx); err != nil {
+			return err
+		}
+	}
+	return signin.UserCommand(ctx, store.Users, args, os.Stdin, os.Stdout)
 }
 
 func runBackup(args []string) error {
@@ -207,6 +236,9 @@ func printUsage() {
 	fmt.Println(`Usage:
   memd <directory>                         quick mode — serve one directory, ephemeral URL
   memd serve [flags]                       configured mode — web UI for multiple directories
+  memd user add NAME [--admin]             add a local user; --admin for the admin console
+  memd user passwd|disable|enable NAME
+  memd user list
   memd data export --user USER --out FILE
   memd data import --user USER --in FILE [--replace]
   memd data export-legacy-config --out FILE
@@ -222,6 +254,8 @@ serve flags:
 
 backup commands read the archive passphrase from MEMD_BACKUP_PASSPHRASE, or prompt for it when stdin is a terminal.
 restore writes the archive's memd.db to PATH (refusing to overwrite without --force) and any captured environment lines next to it as env.restored.
+
+user commands ask for the password, or read it from stdin, and can run while memd is serving.
 
 Configured mode uses MEMD_DATABASE_URL for account metadata. If unset, it uses a cgo-free SQLite database in the memd config directory.
 Both modes bind to 127.0.0.1.`)

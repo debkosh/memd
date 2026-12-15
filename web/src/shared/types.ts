@@ -502,31 +502,14 @@ export interface AdminUser {
   issuer?: string;
 }
 
-// Body of POST /api/admin/users (ui.adminUsersAPI).
-export interface CreateAdminUserRequest {
-  username: string;
-  password: string;
-  display_name?: string;
-}
-
 // Body of PATCH /api/admin/users/:id (ui.adminUserAPI).
 export interface SetUserDisabledRequest {
   disabled: boolean;
 }
 
-// Body of POST /api/admin/users/:id/password (ui.adminUserAPI).
-export interface SetUserPasswordRequest {
-  password: string;
-}
-
 // Response of GET /api/admin/users.
 export interface AdminUsersResponse {
   users: AdminUser[];
-}
-
-// Response of POST /api/admin/users (the created account).
-export interface AdminUserResponse {
-  user: AdminUser;
 }
 
 // --- Admin: OIDC (ui/admin_oidc.go) ---------------------------------------

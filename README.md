@@ -50,16 +50,15 @@ bash build/build.sh host
 at e.g. `./dist/darwin/memd-arm64-v0.1.0-dev` (override with `VERSION=...`).
 
 On first configured-mode startup, memd initializes its local account database and
-creates a super-admin account. Super admins use `/admin` to create regular user
-accounts; regular users own directories/connectors and can import/export their
+creates a super-admin account. Add regular users with
+`memd user add NAME`; regular users own directories/connectors and can import/export their
 own connector data. Regular users can also create teams, invite other regular
 users, and mark selected directories/connectors as team-scoped.
 
 That local super admin is also your **bootstrap for SSO**: sign in locally once,
 open `/admin`, and configure any OpenID Connect identity provider (see
 [Authentication & SSO](#authentication--sso-oidc)). Once SSO is on, the login
-page leads with it and local accounts remain a backup for super-admin-created
-logins.
+page offers only that, and local users sign in at `/auth/local`.
 
 For non-interactive first boot:
 
@@ -367,8 +366,8 @@ For Git directories, memd decouples disk write from sync:
 
 ## Authentication & SSO (OIDC)
 
-memd authenticates the web UI with either **local accounts** (super-admin
-created, no self-signup) or **single sign-on via any OpenID Connect provider**.
+memd authenticates the web UI with either **local accounts** (added
+with `memd user add`, no self-signup) or **single sign-on via any OpenID Connect provider**.
 SSO is IdP-agnostic — Keycloak, Authentik, Okta, Auth0, Google, Entra ID, etc.
 There are no per-provider code paths: you supply four values and everything else
 (authorization/token/JWKS/end-session endpoints, signing algorithms) is read from

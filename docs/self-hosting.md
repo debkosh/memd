@@ -267,19 +267,19 @@ sudo systemctl enable memd
 
 ## First Database Bootstrap
 
-Initialize the account database once from an interactive shell as the service
-user. This lets memd prompt for the first super-admin password without putting
-it in a process list or shell history:
+Add the first super admin as the service user. This makes the account database
+and asks for a password:
 
 ```bash
 sudo -iu <app-user>
 set -a
 source <app-root>/runtime/env
 set +a
-<app-root>/current/memd serve --init-db --create-super-admin <admin-username>
+<app-root>/current/memd user add <admin-username> --admin
 ```
 
-After memd prints the local web UI URL, press `Ctrl-C`. Then start the service:
+A super admin only looks after memd. Add a regular user for memory work with
+`memd user add <username>`. Then start the service:
 
 ```bash
 exit

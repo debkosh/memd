@@ -10,7 +10,6 @@
 
 import type {
   AddTeamMemberRequest,
-  AdminUserResponse,
   AdminUsersResponse,
   AllTasksResponse,
   ApiErrorBody,
@@ -20,7 +19,6 @@ import type {
   BrowseResponse,
   ConnectorRequest,
   ConnectorSecretResponse,
-  CreateAdminUserRequest,
   CreateDirectoryRequest,
   CreateDirectoryResponse,
   CreateTeamInviteRequest,
@@ -48,7 +46,6 @@ import type {
   SessionResponse,
   SetTeamMemberRoleRequest,
   SetUserDisabledRequest,
-  SetUserPasswordRequest,
   TaskMutateRequest,
   TaskMutateResponse,
   Team,
@@ -529,28 +526,11 @@ export const admin = {
       return request<AdminUsersResponse>("/api/admin/users");
     },
 
-    // POST /api/admin/users — ui.adminUsersAPI. Creates a local account.
-    create(body: CreateAdminUserRequest): Promise<AdminUserResponse> {
-      return request<AdminUserResponse>("/api/admin/users", {
-        method: "POST",
-        body: body as unknown as JsonBody,
-      });
-    },
-
     // PATCH /api/admin/users/:id — ui.adminUserAPI. Enables/disables an account.
     setDisabled(id: string, disabled: boolean): Promise<OkResponse> {
       const body: SetUserDisabledRequest = { disabled };
       return request<OkResponse>(`/api/admin/users/${encodeURIComponent(id)}`, {
         method: "PATCH",
-        body: body as unknown as JsonBody,
-      });
-    },
-
-    // POST /api/admin/users/:id/password — ui.adminUserAPI. Sets a new password.
-    setPassword(id: string, password: string): Promise<OkResponse> {
-      const body: SetUserPasswordRequest = { password };
-      return request<OkResponse>(`/api/admin/users/${encodeURIComponent(id)}/password`, {
-        method: "POST",
         body: body as unknown as JsonBody,
       });
     },

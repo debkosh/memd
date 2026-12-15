@@ -39,17 +39,11 @@
         <div class="login-note sso-note">
           You'll be taken to your sign-in provider and brought right back.
         </div>
-        <button class="linklike" type="button" @click="showLocalLogin = !showLocalLogin">
-          {{ showLocalLogin ? "Hide local log-in" : "Use a local account instead" }}
-        </button>
       </div>
 
-      <!-- Backup: local accounts created by a super admin. No self-signup. -->
-      <form class="local-login" v-show="showLocalLogin" @submit.prevent="submit">
-        <div class="login-note" v-if="oidcEnabled">
-          Local log-in is a backup for accounts a super admin created. You cannot create an account
-          here.
-        </div>
+      <!-- Local users, when there is no identity provider. With one, they sign in
+           at /auth/local. -->
+      <form class="local-login" v-else @submit.prevent="submit">
         <div class="field">
           <label class="field-label">Username</label>
           <input class="input" v-model="username" autocomplete="username" required autofocus />
@@ -64,21 +58,14 @@
             required
           />
         </div>
-        <button
-          class="btn login-cta"
-          :class="oidcEnabled ? 'secondary' : 'primary'"
-          type="submit"
-          :disabled="submitting"
-        >
-          Log in
-        </button>
+        <button class="btn primary login-cta" type="submit" :disabled="submitting">Log in</button>
       </form>
     </div>
   </main>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import logoLight from "@/shared/assets/logo-light.png";
 import logoDark from "@/shared/assets/logo-dark.png";
@@ -94,14 +81,20 @@ import { peekInviteToken } from "../inviteStash";
 const { auth, login, ssoLoginUrl } = useSession();
 
 const oidcEnabled = computed(() => auth.value.oidc_enabled);
-// When SSO is the default, the local form stays tucked away as a backup.
-const showLocalLogin = ref(!auth.value.oidc_enabled);
 const ssoRedirecting = ref(false);
 
 const username = ref("");
 const password = ref("");
 const submitting = ref(false);
 const err = ref("");
+
+// A sign-in that failed at the provider comes back as ?login_error=...
+onMounted(() => {
+  const url = new URL(window.location.href);
+  err.value = url.searchParams.get("login_error") || "";
+  url.searchParams.delete("login_error");
+  window.history.replaceState(window.history.state, "", url);
+});
 
 // When the visitor arrived through an invite link, preview it (public
 // endpoint) so the login screen can say which team is waiting for them.
