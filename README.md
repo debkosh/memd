@@ -493,6 +493,7 @@ only linked driver today; other SQL URLs are parsed for the future adapter layer
 - [docs/structured-memory.md](docs/structured-memory.md) — features (structured memory) and the Tasks dashboard: the model, the grammar, the board, and the surgical-edit rule.
 - [docs/server.md](docs/server.md) — running the server, CLI flags, wiring up agents, security.
 - [docs/agent-hooks.md](docs/agent-hooks.md) — hard guards for memory operations: client-side hooks and read-only connectors for rules the doctrine can only request.
+- [docs/hosting.md](docs/hosting.md) — hosting memd yourself, the short version.
 - [docs/self-hosting.md](docs/self-hosting.md) — generic systemd + nginx + Certbot deployment playbook.
 - [docs/plans/2026-06-04-local-auth-team-management-plan.md](docs/plans/2026-06-04-local-auth-team-management-plan.md) — local auth and team-management implementation notes.
 - [docs/plans/2026-05-23-memory-weight-decay-design.md](docs/plans/2026-05-23-memory-weight-decay-design.md) — design of the weight/decay layer.
