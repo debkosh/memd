@@ -13,7 +13,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/debkosh/memd/server/internal/account"
@@ -22,13 +21,12 @@ import (
 	"github.com/debkosh/memd/server/internal/doctrine"
 	"github.com/debkosh/memd/server/internal/feature"
 	"github.com/debkosh/memd/server/internal/logs"
-	"github.com/debkosh/memd/server/internal/pairing"
 	"github.com/debkosh/memd/server/internal/registry"
 	"github.com/debkosh/memd/server/internal/storage"
 	"github.com/debkosh/signin"
 )
 
-// The web UI is three independently-built Vue apps under dist/<app> (produced by
+// The web UI is two independently-built Vue apps under dist/<app> (produced by
 // build/build.sh → web/ vite build). `all:` is required: Vite emits some chunks
 // whose names start with "_", which a plain embed would skip.
 //
@@ -43,34 +41,9 @@ type Handler struct {
 	live     *doctrine.Live // live-editable doctrines (super-admin only)
 	features *feature.Registry
 	baseURL  string
-	// rc is the runtime control of the termulaa reverse-tunnel rendezvous
-	// (internal/tunnel); nil when the feature cannot run at all (kill switch
-	// or no token key). rcKillSwitch/rcKeyAvailable record why, for the
-	// admin console's status display.
-	rc             RCController
-	rcKillSwitch   bool
-	rcKeyAvailable bool
 	// backup is the encrypted-backup runner (internal/backup); nil when the
 	// runner could not be constructed at boot.
 	backup BackupController
-	// Phone-app pairing state (see apptokens.go): pending pairing codes are
-	// in-memory only, and the redeem endpoint carries a small per-IP throttle.
-	appPairing    *pairing.Store[struct{}]
-	redeemLimiter *pairing.Limiter
-	// exportLimiter counts sync bucket exports per IP and per account;
-	// exporting holds the ids of buckets being exported now, one at a time.
-	exportLimiter *pairing.Limiter
-	exporting     sync.Map
-}
-
-// RCController is the runtime handle on the reverse-tunnel rendezvous: the
-// admin console reads and flips its live state through this. Implemented by
-// *tunnel.Handler; an interface here keeps the ui package free of a tunnel
-// dependency.
-type RCController interface {
-	Enabled() bool
-	SetEnabled(bool)
-	ViewHost() string
 }
 
 // BackupController is the runtime handle on the encrypted daily backup: the
@@ -93,77 +66,47 @@ func New(reg *registry.Registry, accounts *account.Store, baseURL string, auth *
 		live = doctrine.NewLive()
 	}
 	return &Handler{
-		reg:           reg,
-		accounts:      accounts,
-		auth:          auth,
-		live:          live,
-		features:      feature.Builtins(),
-		baseURL:       baseURL,
-		appPairing:    pairing.NewStore[struct{}](),
-		redeemLimiter: pairing.NewLimiter(redeemAttemptsPerWindow, redeemWindow),
-		exportLimiter: pairing.NewLimiter(syncExportsPerWindow, syncExportWindow),
+		reg:      reg,
+		accounts: accounts,
+		auth:     auth,
+		live:     live,
+		features: feature.Builtins(),
+		baseURL:  baseURL,
 	}
-}
-
-// SetRC wires the reverse-tunnel rendezvous into the UI. ctl is nil when the
-// feature cannot run (kill switch engaged, or no token key); killSwitch and
-// keyAvailable record which, for the admin console. The SPA cannot probe
-// /rc/api/* for availability — with the feature off those paths answer 404 or
-// fall through to the SPA catch-all — so /api/session carries an explicit
-// capability flag computed from the live state instead (see rcActive).
-func (h *Handler) SetRC(ctl RCController, killSwitch, keyAvailable bool) {
-	h.rc = ctl
-	h.rcKillSwitch = killSwitch
-	h.rcKeyAvailable = keyAvailable
 }
 
 // SetBackup wires the backup runner into the admin console.
 func (h *Handler) SetBackup(ctl BackupController) { h.backup = ctl }
 
-// rcActive is the EFFECTIVE rc state: the feature can run and its runtime
-// switch is on. This is what /api/session advertises, so the dashboard's
-// termulaa section follows the super-admin toggle live.
-func (h *Handler) rcActive() bool { return h.rc != nil && h.rc.Enabled() }
-
 func (h *Handler) Mount(mux *http.ServeMux) {
 	// Each app is self-contained under dist/<app>: the dashboard is served at the
-	// root, the admin console under /admin/, the sync page at /synckosh. Content-hashed bundles are immutable;
+	// root, the admin console under /admin/. Content-hashed bundles are immutable;
 	// the two app shells revalidate so a deploy is picked up at once.
 	dashFS := mustSub(distFS, "dist/dashboard")
 	adminFS := mustSub(distFS, "dist/admin")
-	synckoshFS := mustSub(distFS, "dist/synckosh")
 	mux.Handle("/assets/", immutable(http.FileServer(http.FS(dashFS))))
 	mux.Handle("/admin/assets/", immutable(http.StripPrefix("/admin", http.FileServer(http.FS(adminFS)))))
-	mux.Handle("/synckosh/assets/", immutable(http.StripPrefix("/synckosh", http.FileServer(http.FS(synckoshFS)))))
 	// SPA shells: any non-asset, non-API path serves the app's index.html so
 	// links and reloads boot the SPA, which then routes from the URL hash.
 	adminPage := spaPage(mustReadFile(adminFS, "index.html"))
 	mux.HandleFunc("/admin", adminPage)
 	mux.HandleFunc("/admin/", adminPage)
-	// /synckosh is Project B's sync page: memd's accounts and sync bucket API,
-	// none of the dashboard.
-	synckoshPage := h.synckoshPage(mustReadFile(synckoshFS, "index.html"))
-	mux.HandleFunc("/synckosh", synckoshPage)
-	mux.HandleFunc("/synckosh/", synckoshPage)
+	// Sync buckets and remote terminals were pages here before they had sites of
+	// their own; their addresses lead there.
+	synckosh := http.RedirectHandler("https://synckosh.debkosh.com/", http.StatusFound)
+	mux.Handle("/synckosh", synckosh)
+	mux.Handle("/synckosh/", synckosh)
+	mux.Handle("/rc", http.RedirectHandler("https://termulaa.debkosh.com/", http.StatusFound))
 	mux.HandleFunc("/", spaPage(mustReadFile(dashFS, "index.html")))
 	mux.HandleFunc("/api/session", h.sessionAPI)
 	mux.HandleFunc("/api/auth/login", h.loginAPI)
 	mux.HandleFunc("/api/auth/logout", h.logoutAPI)
 	h.auth.Mount(mux)
 	mux.HandleFunc("/api/data", h.requireUser(h.userDataAPI))
-	// Phone-app pairing (apptokens.go). Redeem and session are unauthenticated
-	// mounts by design: redeem holds only a pairing code, session a bearer app
-	// token. The tokens/{id} route resolves auth itself — /self is bearer-only.
-	mux.HandleFunc("/api/app/pair", h.requireUser(h.appPairAPI))
-	mux.HandleFunc("/api/app/redeem", h.appRedeemAPI)
-	mux.HandleFunc("/api/app/session", h.appSessionAPI)
-	mux.HandleFunc("/api/app/tokens", h.requireUser(h.appTokensAPI))
-	mux.HandleFunc("/api/app/tokens/", h.appTokenAPI)
 	mux.HandleFunc("/api/admin/users", h.requireSuperAdmin(h.adminUsersAPI))
 	mux.HandleFunc("/api/admin/users/", h.requireSuperAdmin(h.adminUserAPI))
 	mux.HandleFunc("/api/admin/oidc", h.requireSuperAdmin(h.adminOIDCAPI))
 	mux.HandleFunc("/api/admin/oidc/relink", h.requireSuperAdmin(h.adminOIDCRelinkAPI))
-	mux.HandleFunc("/api/admin/rc", h.requireSuperAdmin(h.adminRCAPI))
 	mux.HandleFunc("/api/admin/backup", h.requireSuperAdmin(h.adminBackupAPI))
 	mux.HandleFunc("/api/admin/backup/run", h.requireSuperAdmin(h.adminBackupRunAPI))
 	mux.HandleFunc("/api/admin/backup/check", h.requireSuperAdmin(h.adminBackupCheckAPI))
@@ -179,10 +122,6 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("/api/git/check", h.requireUser(h.gitCheckAPI))
 	mux.HandleFunc("/api/connectors", h.requireUser(h.connectorsAPI))
 	mux.HandleFunc("/api/connectors/", h.requireUser(h.connectorAPI))
-	mux.HandleFunc("/api/sync/buckets", h.requireUser(h.syncBucketsAPI))
-	mux.HandleFunc("/api/sync/buckets/", h.requireUser(h.syncBucketAPI))
-	mux.HandleFunc("/api/notify/channels", h.requireUser(h.notifyChannelsAPI))
-	mux.HandleFunc("/api/notify/channels/", h.requireUser(h.notifyChannelAPI))
 	mux.HandleFunc("/api/browse", h.requireUser(h.browseAPI))
 	mux.HandleFunc("/api/logs", h.requireUser(h.logsAPI))
 }

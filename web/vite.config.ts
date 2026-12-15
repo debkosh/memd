@@ -3,7 +3,7 @@ import vue from "@vitejs/plugin-vue";
 import { fileURLToPath, URL } from "node:url";
 import { resolve } from "node:path";
 
-// One project, three independently-built apps. `VITE_APP` selects the app (set by
+// One project, two independently-built apps. `VITE_APP` selects the app (set by
 // build/build.sh for each app; defaults to the dashboard for `npm run dev`).
 // Each app is rooted at its own folder so its index.html is the entry, served at
 // its own base path, and emits a self-contained bundle into

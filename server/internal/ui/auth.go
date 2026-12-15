@@ -32,24 +32,13 @@ type authConfig struct {
 	OIDCEnabled bool `json:"oidc_enabled"`
 }
 
-// uiFeatures tells the front-end which optional server features are live, so
-// it can hide their sections entirely. Probing an optional route is not an
-// option: disabled paths answer 404 or fall through to the SPA catch-all.
-type uiFeatures struct {
-	// The termulaa reverse-tunnel rendezvous (/rc/api/*), in its EFFECTIVE
-	// state: available, not kill-switched, and switched on by the super
-	// admin's runtime toggle. See Handler.SetRC / Handler.rcActive.
-	RC bool `json:"rc"`
-}
-
 func (h *Handler) sessionAPI(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
 	resp := map[string]any{
-		"auth":     authConfig{OIDCEnabled: h.auth.Provider() != nil},
-		"features": uiFeatures{RC: h.rcActive()},
+		"auth": authConfig{OIDCEnabled: h.auth.Provider() != nil},
 	}
 	if user, ok := h.currentUser(w, r); ok {
 		resp["user"] = sessionUserFromAccount(user)
@@ -122,19 +111,6 @@ func (h *Handler) requireSuperAdmin(next http.HandlerFunc) http.HandlerFunc {
 
 func (h *Handler) currentUser(w http.ResponseWriter, r *http.Request) (account.User, bool) {
 	return h.auth.User(w, r)
-}
-
-// SessionUser resolves the memd login session for route surfaces mounted
-// outside this package (currently the reverse-tunnel /rc page). It reuses the
-// exact session handling of the UI's own routes — including OIDC silent
-// refresh and immediate disable/role enforcement — so no second auth system
-// exists.
-func (h *Handler) SessionUser(w http.ResponseWriter, r *http.Request) (id, username string, ok bool) {
-	user, ok := h.currentUser(w, r)
-	if !ok {
-		return "", "", false
-	}
-	return user.ID, user.Username, true
 }
 
 func userFromContext(ctx context.Context) *account.User {

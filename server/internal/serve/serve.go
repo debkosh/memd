@@ -19,10 +19,7 @@ import (
 	"github.com/debkosh/memd/server/internal/feature"
 	"github.com/debkosh/memd/server/internal/logs"
 	"github.com/debkosh/memd/server/internal/mcp"
-	"github.com/debkosh/memd/server/internal/notifychannel"
 	"github.com/debkosh/memd/server/internal/registry"
-	"github.com/debkosh/memd/server/internal/syncbucket"
-	"github.com/debkosh/memd/server/internal/tunnel"
 	"github.com/debkosh/memd/server/internal/ui"
 	"github.com/debkosh/memd/server/internal/version"
 	"github.com/debkosh/signin"
@@ -94,61 +91,6 @@ func RunOptions(opts Options) error {
 	uiHandler := ui.New(reg, accountStore, baseURL, auth, live)
 	uiHandler.Mount(mux)
 
-	// Sync buckets (synckosh) at /sync, each reached with its token, and the
-	// daily removal of old deletes, which stops when memd does.
-	syncHandler := syncbucket.New(accountStore)
-	syncHandler.Mount(mux)
-	syncCtx, syncStop := context.WithCancel(context.Background())
-	defer syncStop()
-	syncHandler.Start(syncCtx)
-
-	// Notification channels at /notify (ntfy's protocol, each reached with its
-	// token), and the hourly removal of messages older than a day.
-	notifyHandler := notifychannel.New(accountStore)
-	notifyHandler.Mount(mux)
-	notifyHandler.Start(syncCtx)
-
-	// The reverse-tunnel rendezvous (termulaa rc) is on by default and toggled
-	// at runtime by a super admin (the setting persists in app_settings, so it
-	// survives deploys with no server access needed). Effective-state
-	// precedence: the MEMD_RC=0 environment kill switch always wins (FromEnv
-	// returns nil, as it also does when no token key can be derived — the
-	// feature then reports itself unavailable), then the stored super-admin
-	// setting, then the default of ON when nothing has been stored yet. When
-	// running, its management endpoints join the normal mux, while viewer
-	// traffic — the dedicated view host, or /rc/t/<agent>/ paths in path mode
-	// — is split off to the tunnel proxy BEFORE memd's security headers (the
-	// proxied terminal ships its own; memd's CSP would break its UI) and
-	// before the body cap, which would sever long-lived streams.
-	rc := tunnel.FromEnv(func(w http.ResponseWriter, r *http.Request) (tunnel.User, bool) {
-		id, username, ok := uiHandler.SessionUser(w, r)
-		return tunnel.User{ID: id, Name: username}, ok
-	})
-	if rc != nil {
-		if stored, ok, err := accountStore.GetRCSettings(ctx); err != nil {
-			logs.Warn("rc: read stored setting: %v (leaving reverse tunnel on)", err)
-		} else if ok && !stored.Enabled {
-			rc.SetEnabled(false)
-		}
-		rc.Mount(mux)
-		switch {
-		case !rc.Enabled():
-			logs.Info("reverse tunnel mounted but disabled by super-admin setting (enable it in the admin console)")
-		case rc.ViewHost() != "":
-			logs.Info("reverse tunnel enabled (host mode, view host %s)", rc.ViewHost())
-		default:
-			logs.Info("reverse tunnel enabled (path mode, /rc/t/)")
-		}
-	}
-	// Hand the UI the runtime control (nil when the feature cannot run) plus
-	// the reasons, for the admin console and the /api/session capability flag
-	// the dashboard's termulaa section keys off.
-	var rcCtl ui.RCController
-	if rc != nil {
-		rcCtl = rc
-	}
-	uiHandler.SetRC(rcCtl, tunnel.KillSwitchActive(), tunnel.KeyAvailable())
-
 	// Encrypted daily backup of memd.db to a Git repository, configured by a
 	// super admin in the admin console. The scheduler gets its own context:
 	// ctx is rebound to the signal context below, and the loop must outlive
@@ -184,9 +126,6 @@ func RunOptions(opts Options) error {
 	}
 
 	var handler http.Handler = withSecurityHeaders(withMaxBody(mux, maxRequestBody))
-	if rc != nil {
-		handler = rc.SplitViewer(handler)
-	}
 	srv := &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,

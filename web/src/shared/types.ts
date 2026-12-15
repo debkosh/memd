@@ -46,20 +46,9 @@ export interface AuthConfig {
   oidc_enabled: boolean;
 }
 
-// ui.uiFeatures — which optional server features are live. The front-end must
-// not probe an optional route instead: disabled paths answer 404 or fall
-// through to the SPA catch-all and answer 200 with index.html.
-export interface UiFeatures {
-  // The termulaa reverse-tunnel rendezvous (/rc/api/*), in its EFFECTIVE
-  // state: on by default, toggled at runtime from the admin console, and
-  // forced off by the MEMD_RC=0 kill switch.
-  rc: boolean;
-}
-
 // Response of GET /api/session (ui.sessionAPI). `user` is null when signed out.
 export interface SessionResponse {
   auth: AuthConfig;
-  features: UiFeatures;
   user: SessionUser | null;
 }
 
@@ -574,32 +563,6 @@ export interface SaveOIDCRequest {
   replace_provider?: boolean;
 }
 
-// ui.rcConfigView — the admin-facing state of the reverse-tunnel rendezvous
-// (termulaa rc). `enabled` is the persisted super-admin setting (defaults to
-// on when nothing has been stored); `active` is the effective state right now.
-export interface RCConfig {
-  enabled: boolean;
-  active: boolean;
-  // MEMD_RC is explicitly set to an off value in the server's environment,
-  // forcing the feature off regardless of `enabled`.
-  kill_switch: boolean;
-  // A token-signing key exists (MEMD_RC_TOKEN_SECRET or MEMD_SESSION_SECRET).
-  // Without one the feature cannot run at all.
-  available: boolean;
-  // Dedicated viewer hostname in host mode, "" in path mode.
-  view_host: string;
-}
-
-// Response of GET / PUT /api/admin/rc (ui.adminRCAPI).
-export interface RCConfigResponse {
-  rc: RCConfig;
-}
-
-// Body of PUT /api/admin/rc (ui.adminRCAPI).
-export interface SaveRCRequest {
-  enabled: boolean;
-}
-
 // ui.backupStatusView — the persisted outcome of the last backup run.
 export interface BackupStatus {
   last_run_at: string | null;
@@ -712,158 +675,6 @@ export interface UserDataBundle {
   exported_at: string;
   directories: DirectoryConfig[];
   connectors: ConnectorConfig[];
-}
-
-// --- termulaa reverse tunnel (tunnel/handler.go) ---------------------------
-
-// tunnel.agentView — one currently connected termulaa agent, straight from
-// live hub state. `tunnels` is the number of live pooled connections; an
-// agent with zero tunnels is offline and is normally absent from the list.
-export interface RcAgent {
-  // First 8 hex chars of the agent id (sha256 of its token).
-  id: string;
-  label: string;
-  // The local port termulaa serves on the agent's machine.
-  port: number;
-  tunnels: number;
-  connected_at: string;
-  // Path-mode terminal link (/rc/t/<agentID>/); absent in host mode, where
-  // the terminal lives on the dedicated view host instead.
-  url?: string;
-}
-
-// Response of GET /rc/api/agents (tunnel.agentsAPI). `view_host` is the
-// dedicated viewer hostname in host mode, "" in path mode.
-export interface RcAgentsResponse {
-  agents: RcAgent[];
-  view_host: string;
-}
-
-// Body of POST /rc/api/tokens (tunnel.mintAPI). `ttl` is in DAYS (0 selects
-// the 30-day default; capped at 36500).
-export interface MintRcTokenRequest {
-  label: string;
-  ttl: number;
-}
-
-// Response of POST /rc/api/tokens. The token is a secret shown exactly once —
-// render it, let the user copy it, and never persist it anywhere.
-export interface MintRcTokenResponse {
-  token: string;
-  expires_at: string;
-  // Path mode only: the terminal URL this token's agent will appear at.
-  open_url?: string;
-}
-
-// Body of POST /rc/api/codes (tunnel.codesAPI). ttl is the life in days of
-// the token the code is redeemed for; omitted or 0 means a year. code_ttl is
-// the life in hours of the code itself; omitted or 0 means a day, max 720.
-export interface MintRcCodeRequest {
-  ttl?: number;
-  code_ttl?: number;
-}
-
-// Response of POST /rc/api/codes. The code is grouped XXX-XXX-XXX, single
-// use, and valid until expires_at. Earlier codes stay valid. The machine redeems it at
-// POST /rc/api/redeem for a tunnel token; the dashboard never sees that token.
-export interface MintRcCodeResponse {
-  code: string;
-  expires_at: string;
-}
-
-// --- Phone app pairing (ui/apptokens.go) -----------------------------------
-
-// Response of POST /api/app/pair (ui.appPairAPI). Minting again leaves the
-// previous code valid until it expires. The code is 9 chars, single
-// use, and expires after 5 minutes; display it grouped XXX-XXX-XXX (the server
-// accepts it with or without dashes and in any case).
-export interface AppPairResponse {
-  code: string;
-  expires_at: string;
-}
-
-// ui.appTokenView — one paired phone (a long-lived, revocable app token). The
-// token secret itself is only ever returned to the app at redeem time.
-export interface AppTokenView {
-  id: string;
-  label: string;
-  created_at: string;
-  last_used_at?: string;
-}
-
-// Response of GET /api/app/tokens (ui.appTokensAPI).
-export interface AppTokensResponse {
-  tokens: AppTokenView[];
-}
-
-// --- Notification channels (ui/notifychannels.go) --------------------------
-
-// ui.notifyChannelView — one of the user's notification channels. `url` holds
-// its token: senders POST to it and the phone listens at `<url>/ws`, as with
-// an ntfy.sh topic. `messages` is how many the server keeps now (list only).
-export interface NotifyChannelView {
-  id: string;
-  name: string;
-  created_at: string;
-  url: string;
-  messages: number;
-}
-
-// Response of GET /api/notify/channels (ui.notifyChannelsAPI).
-export interface NotifyChannelsResponse {
-  channels: NotifyChannelView[];
-}
-
-// Response of POST /api/notify/channels and POST /api/notify/channels/:id/rotate.
-export interface NotifyChannelResponse {
-  channel: NotifyChannelView;
-}
-
-// --- Sync buckets (ui/syncbuckets.go) ---------------------------------------
-
-// ui.syncBucketView — one of the user's sync buckets. `url` is its address for
-// the header form (Authorization: Bearer <token>); `token_url` is the single
-// address that carries the token. Both token fields are absent for a bucket
-// made while only the token's hash was kept, until it gets a new token.
-export interface SyncBucketView {
-  id: string;
-  name: string;
-  created_at: string;
-  url: string;
-  token?: string;
-  token_url?: string;
-  // What the server holds for the bucket, in the list only; absent while it
-  // holds nothing.
-  stats?: SyncBucketStats;
-}
-
-export interface SyncBucketStats {
-  collections: { name: string; items: number }[];
-  bytes: number;
-  // The newest item's timestamp, in milliseconds.
-  newest: number;
-  // The sealed copies of the bucket's data key, oldest first.
-  keys: SyncKeyCopy[];
-}
-
-// What the server can read of one sealed key copy; created is absent for a
-// copy that doesn't say when it was made.
-export interface SyncKeyCopy {
-  id: string;
-  label: string;
-  key_id: string;
-  backup_code: boolean;
-  created?: string;
-}
-
-// Response of GET /api/sync/buckets (ui.syncBucketsAPI).
-export interface SyncBucketsResponse {
-  buckets: SyncBucketView[];
-}
-
-// Response of POST /api/sync/buckets and POST /api/sync/buckets/:id/rotate.
-export interface SyncBucketResponse {
-  bucket: SyncBucketView;
 }
 
 // --- Generic responses ----------------------------------------------------

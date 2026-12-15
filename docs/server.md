@@ -8,8 +8,7 @@ What works today:
 
 - Local + Git backends. Git commits are debounced (one per session, not per write).
 - Responsive web UI with separate views for How it works, Teams, Directories,
-  Tasks, Connectors, Sync buckets, Notifications, and Activity, plus termulaa
-  while remote terminals are switched on. Desktop keeps a side navigation rail;
+  Tasks, Connectors, and Activity. Desktop keeps a side navigation rail;
   smaller screens use a hamburger drawer. Each view is a route in the URL hash
   (`#/connectors`, `#/tasks?dir=<directory-id>`, …) for reloads and deep-links.
 - Structured-memory **features** per directory (toggled on the directory's page):
@@ -67,8 +66,7 @@ The server starts and prints the web UI URL (default `http://127.0.0.1:7878`) �
 In the UI:
 
 1. **Use the main views.** The app has How it works, Teams, Directories, Tasks,
-   Connectors, Sync buckets, Notifications, and Activity, plus termulaa while
-   remote terminals are switched on. On smaller screens, open the hamburger
+   Connectors, and Activity. On smaller screens, open the hamburger
    drawer to switch views; dark mode remains in the top bar. The active view
    (and the Tasks filter) is kept in the URL hash, so reloads and shared links
    return to it.
@@ -207,7 +205,6 @@ Super admins open `/admin`, a separate app from the memory UI, to:
 
 - create regular local users, disable/enable accounts, reset passwords
 - configure OIDC single sign-on (issuer, redirect URI, client credentials, scopes)
-- switch remote terminals (termulaa rc) on or off
 - live-edit the doctrines sent to agents (in memory only)
 - set up the encrypted database backup
 
@@ -343,118 +340,6 @@ Authorization: Bearer 9f2c4a...
 
 Some cloud agents can fetch URLs but cannot connect to MCP. Create an HTTP connector in the web UI and use **Copy skill** on the connector card. The copied instructions include the tokenless URL base, `Authorization: Bearer <token>`, and endpoints for `memory_load`, `memory_list`, `memory_read`, `memory_search`, status, and workflows. Write-enabled HTTP connectors expose write operations through POST only. If you are using a tunnel, open the web UI through the tunnel URL before copying so the pasted skill uses the reachable host.
 
-## Sync Buckets
-
-memd also hosts sync buckets for apps that sync a person's data between their
-devices with [synckosh](https://github.com/debkosh/synckosh). A sync bucket
-is one synced space: a user makes one on the dashboard's **Sync buckets** page,
-which shows its address and token to its owner at any time, so another device
-can be set up later. The token is stored readable in `memd.db`, like a
-connector's, with its sha256 hash, which requests are looked up by. **New
-token** replaces it, and the old one stops working at once; **Delete** removes
-the bucket and everything synced to it. A bucket made while only the hash was
-kept still syncs with its old token but shows none until it gets a new one.
-**Reset** makes the server forget the bucket's items, the sealed copies of its
-key among them, and take a new store id. Each device then stops syncing and
-asks to be set up again: the first makes a new key with a passphrase, and the
-others join with it.
-The bucket, its address and its token stay as they are.
-
-**`/synckosh`** is the same buckets on a page of their own, for people who come
-from Project B's homepage: memd's sign-in, none of the dashboard, and Project B's
-look. It signs in with SSO (`/auth/login?return_to=/synckosh`) and makes, lists,
-resets and deletes buckets, with the address hidden until **Show**, and under
-**Server and token apart…** the same bucket as `https://<host>/sync` and its
-token, each with its own Copy, for apps that take a URL and a bearer token.
-**Open in Project B** sends the full address, which every app version reads;
-**New token** stays on the dashboard. It also says in plain words what the server
-can't do and what it still sees, and links to self-hosting. It is the third web
-app, beside the dashboard and admin (`web/src/apps/synckosh`). memd serves the
-page with the signed-in user and their buckets already in it, in a
-`<script id="synckosh-state" type="application/json">` element, so it draws
-without asking for them after its script loads; the response is
-`Cache-Control: no-store`, since it holds the user's tokens.
-
-Each bucket in the list (`GET /api/sync/buckets`) carries `stats` once it holds
-anything: live items per collection, the bytes kept and the newest item's
-timestamp in milliseconds, read from what the server already sees. synckosh's
-own `_synckosh` collection counts toward the bytes only. `stats.keys` lists the
-bucket's live sealed key copies (synckosh 0.3.0's `sealedkey` items), oldest
-first, as their public parts say: the item's `id`, the app's `label`, the data
-key's `key_id`, `backup_code`, and `created` when the copy says. A copy's salt
-and sealed box are never sent. `/synckosh` shows them as a list on each card.
-
-**Export** (`POST /api/sync/buckets/{id}/export`, and "Export…" on
-`/synckosh`) downloads everything the server holds for a bucket, still sealed,
-as `<bucket>-<date>.synckosh.jsonl`: a manifest line (`format`
-`synckosh-export`, `protocol` 1, the bucket's name, created and exported times,
-item count, bytes, newest timestamp), then each item as the server keeps it,
-deletes and the sealed key copies among them. The token is not in it. It is
-streamed a page of 500 items per query, so a slow download never holds the
-database. Exports are limited to 3 an hour per account and 3 an hour per IP,
-and one at a time per bucket; past that the answer is 429 with `Retry-After`.
-
-A device configures the bucket in either form, as with connectors:
-
-```
-URL   https://<host>/sync           with  Authorization: Bearer <token>
-URL   https://<host>/sync/<token>   alone
-```
-
-With the synckosh client that is `client.Client{URL: "https://<host>/sync", Token: token}`
-or `client.Client{URL: "https://<host>/sync/" + token}`. The token decides the
-bucket; a missing, wrong or replaced token gets 401, and a token never reaches
-another bucket.
-
-Each bucket also has **Open in Project B**, a link that opens the Project B
-browser's Sync settings with the address filled in. Its one parameter,
-`address`, is the single-address form, percent-encoded:
-
-```
-project-b://sync?address=https%3A%2F%2F<host>%2Fsync%2F<token>
-```
-
-Devices seal each item's private part with a key only they hold, so memd stores
-what it cannot read. It still sees collection and datatype names, ids,
-timestamps, public parts and sizes. Items live in `memd.db` (`sync_stores` and
-`sync_items`). synckosh's default limits apply, and deletes older than 90 days
-are removed once a day; a device away longer starts over from the server's copy.
-
-## Notification Channels
-
-A notification channel is an address that scripts and agents send short
-messages to and a phone app listens on. It speaks the part of
-[ntfy](https://ntfy.sh)'s protocol that a sender and a phone need, so a client
-made for an ntfy.sh topic works with the channel's address instead, with no
-daily message quota. A user makes one on the dashboard's **Notifications**
-page, which shows its address, `https://<host>/notify/<token>`, to its owner
-at any time. **New token** replaces the address; the old one stops working at
-once, for senders and for streams already open (within 45 seconds).
-**Delete** removes the channel and its messages.
-
-```
-POST|PUT <address>               publish the body, at most 4096 bytes (413 beyond)
-GET      <address>/ws?since=     a WebSocket of events
-GET      <address>/json?since=   the same as JSON lines; poll=1 answers at once
-```
-
-Events are ntfy's: `open` when a stream starts, `keepalive` every 45 seconds
-(under nginx's default 60-second proxy timeout), and `message` with `id`,
-`time` (unix seconds) and `message`. `since` is a message id, `all`, or unix
-seconds; an id the channel no longer keeps, or never gave, means everything
-kept, so a phone moved from another server misses nothing. Without `since` a
-stream sends only what comes next. A publish answers with its `message` event.
-
-The token in the address is the channel's only lock, as a topic name is on
-ntfy.sh: anyone with the address can send and read. memd stores each message
-as it came and keeps it for a day, at most 500 per channel, for a phone that
-was away; senders should seal what they send for the phone (termulaa's
-`notify` encrypts each message with age to a key only the phone holds). The
-token is stored readable in `memd.db`, like a sync bucket's, with its sha256
-hash, which requests are looked up by. Code: `internal/notifychannel` (the
-endpoint), `internal/account/notify_channels.go` (the store) and
-`internal/ui/notifychannels.go` (the dashboard API, `/api/notify/channels`).
-
 ## Where Config Lives
 
 | Platform | Path |
@@ -467,7 +352,7 @@ Layout inside that path:
 
 ```
 config.json      # legacy directory/connector registry, import source only
-memd.db          # local account/user/directory/connector metadata database, and sync bucket items
+memd.db          # local account/user/directory/connector metadata database
 workdirs/
   <id>/          # working copy for each Git-backed directory
   <id>--<user-id>--<connector-id>/   # a connector's own branch of a Git-backed directory

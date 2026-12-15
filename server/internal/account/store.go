@@ -261,12 +261,6 @@ func (s *Store) Init(ctx context.Context) error {
 	if err := ensureUserConnectorColumns(ctx, tx); err != nil {
 		return err
 	}
-	if err := ensureSyncBucketColumns(ctx, tx); err != nil {
-		return err
-	}
-	if err := ensureSyncItemIdentity(ctx, tx); err != nil {
-		return err
-	}
 	if err := backfillUserIssuerFromSettings(ctx, tx); err != nil {
 		return err
 	}
@@ -490,38 +484,6 @@ func ensureUserConnectorColumns(ctx context.Context, tx *sql.Tx) error {
 		}
 	}
 	return nil
-}
-
-// ensureSyncBucketColumns adds the readable token to sync buckets made while
-// only its hash was kept. Those keep an empty token until given a new one.
-func ensureSyncBucketColumns(ctx context.Context, tx *sql.Tx) error {
-	cols, err := tableColumns(ctx, tx, "sync_buckets")
-	if err != nil {
-		return err
-	}
-	if !cols["token"] {
-		if _, err := tx.ExecContext(ctx, `ALTER TABLE sync_buckets ADD COLUMN token TEXT NOT NULL DEFAULT ''`); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// ensureSyncItemIdentity gives sync_items its identity column (schema v13) and
-// the index of live items by identity, which a push looks a new item up in.
-func ensureSyncItemIdentity(ctx context.Context, tx *sql.Tx) error {
-	cols, err := tableColumns(ctx, tx, "sync_items")
-	if err != nil {
-		return err
-	}
-	if !cols["identity"] {
-		if _, err := tx.ExecContext(ctx, `ALTER TABLE sync_items ADD COLUMN identity TEXT NOT NULL DEFAULT ''`); err != nil {
-			return err
-		}
-	}
-	_, err = tx.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_sync_items_identity
-		ON sync_items(bucket, collection, identity) WHERE identity != '' AND deleted = 0`)
-	return err
 }
 
 func tableColumns(ctx context.Context, tx *sql.Tx, table string) (map[string]bool, error) {

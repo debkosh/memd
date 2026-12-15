@@ -153,7 +153,6 @@ Create an **HTTP connector** in the web UI for agents that can fetch URLs but ca
 | **Team**     | A shared space owned by regular users. Team admins can expose selected directories/connectors to members. |
 | **Invite link** | A copyable team join URL with optional expiry and max-use limits.             |
 | **User**     | A login account (local password **or** SSO via OIDC) that owns directories and connectors. |
-| **Sync bucket** | A synced space for a person's devices, reached at `/sync` with its token. Devices seal what they send; memd stores it without reading it ([details](docs/server.md#sync-buckets)). |
 | **Super admin** | A bootstrap/admin account for managing users and configuring SSO. |
 | **MEMORY.md**| The directory's curated, sectioned index. Preloaded into every conversation.     |
 | **memory/**  | Detailed files, reached via `memory_read` (`.md`, `.html`, `.csv`, etc.).        |
@@ -167,9 +166,10 @@ work.
 ## Teams And The Web UI
 
 Configured mode uses a responsive app shell with primary views for **How it
-works**, **Teams**, **Directories**, **Tasks**, **Connectors**, **Sync buckets**,
-**Notifications**, and **Activity**, plus **termulaa** while remote terminals
-are switched on.
+works**, **Teams**, **Directories**, **Tasks**, **Connectors**, and
+**Activity**. Terminals and phone messages are
+[termulaa](https://github.com/debkosh/termulaa)'s, and app sync is
+[synckosh](https://github.com/debkosh/synckosh)'s, each with a server of its own.
 Desktop keeps the navigation rail visible. Smaller screens collapse navigation
 into a hamburger drawer and keep dark mode in the top bar. Each view is a route
 in the URL hash (`#/connectors`, `#/tasks?dir=<directory-id>`, …), so reloads
@@ -487,60 +487,6 @@ memd data export-legacy-config --out current-legacy-user-data.json
 
 `MEMD_DATABASE_URL` can override the metadata database location. SQLite is the
 only linked driver today; other SQL URLs are parsed for the future adapter layer.
-
-## Remote Terminal Rendezvous (termulaa rc)
-
-memd can act as the rendezvous server for [termulaa](https://github.com/debkosh/termulaa)'s
-reverse tunnel, so a terminal running loopback-only on your own machine is
-reachable from anywhere — behind memd's existing login. memd is a reference
-implementation of the termulaa rc protocol; the normative wire spec lives in
-the termulaa repository (`docs/rc-protocol.md`).
-
-How it works: a logged-in user mints a signed token in the dashboard's
-termulaa section (`/rc` redirects there), or a one-time pairing code that the
-machine trades for its own token. On the target
-machine, `termulaa -rc` dials **out** to memd over WebSocket and keeps a small
-pool of tunnels open, each carrying an smux session. When a browser opens the
-agent's terminal, memd opens a stream inside a tunnel, rewrites
-`Host`/`Origin` to the loopback address, and proxies the request — HTTP and
-terminal WebSockets alike — down to the unmodified termulaa. By default the
-terminal is served at `/rc/t/<agent>/` on memd's own host (path mode); set
-`MEMD_RC_VIEW_HOST` to serve it on a dedicated view host instead (host mode).
-
-Security posture:
-
-- **Super-admin controlled.** The feature is on by default and toggled at
-  runtime from the admin console (the setting persists in the database, so a
-  plain deploy needs no server access). Disabling takes effect immediately —
-  live tunnels are dropped and the `/rc*` surface stops serving. `MEMD_RC=0`
-  in the environment is an emergency kill switch that forces it off, and
-  without any token secret (`MEMD_RC_TOKEN_SECRET` or `MEMD_SESSION_SECRET`)
-  the feature reports itself unavailable.
-- **No inbound ports on the user's machine.** The agent only dials out;
-  termulaa itself stays bound to `127.0.0.1`.
-- **Tokens are minted behind memd's login**, HMAC-signed and stateless, expire
-  by default after 30 days (36500 at most, which in effect never expires), and
-  are never logged (only a hash prefix is). The key comes from
-  `MEMD_RC_TOKEN_SECRET`, or is derived from `MEMD_SESSION_SECRET`.
-- **Viewer access.** In path mode the terminal opens only for a memd login
-  session of the user the agent's token was minted for; another user gets a
-  404. In host mode, pairing moves the token from the URL into an `HttpOnly`
-  cookie via a one-time `/?t=<token>` redirect, and every request on the view
-  host is re-validated.
-- **Honest liveness.** The dashboard's termulaa section shows the live tunnel
-  count per agent
-  straight from the in-process pool; a disconnected agent shows as offline
-  immediately, never as stale last-known-good state.
-
-The Android app and termulaa's command-line client (`termulaa pair`, `machines`,
-`shell`, `exec`, 0.6.0 and later) sign in the same way: a single-use pairing code
-from the dashboard becomes a long-lived app token, listed under Paired devices,
-where it can be revoked. An app token reaches every machine on the account. memd
-only proxies the traffic, so the client needs nothing further from the server.
-
-See [docs/self-hosting.md](docs/self-hosting.md) for both modes: the nginx
-lines path mode needs, and the vhost, DNS, and TLS-certificate notes for the
-view host.
 
 ## Read More
 

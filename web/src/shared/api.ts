@@ -14,8 +14,6 @@ import type {
   AdminUsersResponse,
   AllTasksResponse,
   ApiErrorBody,
-  AppPairResponse,
-  AppTokensResponse,
   BackupCheckRequest,
   BackupCheckResponse,
   BackupConfigResponse,
@@ -40,28 +38,17 @@ import type {
   LoginResponse,
   LogoutResponse,
   LogsResponse,
-  MintRcCodeRequest,
-  MintRcCodeResponse,
-  MintRcTokenRequest,
-  MintRcTokenResponse,
   OIDCConfigResponse,
   OIDCRelinkRequest,
   OIDCRelinkResponse,
   OkResponse,
-  RcAgentsResponse,
-  RCConfigResponse,
   SaveBackupRequest,
   SaveDoctrineRequest,
   SaveOIDCRequest,
-  SaveRCRequest,
   SessionResponse,
   SetTeamMemberRoleRequest,
   SetUserDisabledRequest,
   SetUserPasswordRequest,
-  NotifyChannelResponse,
-  NotifyChannelsResponse,
-  SyncBucketResponse,
-  SyncBucketsResponse,
   TaskMutateRequest,
   TaskMutateResponse,
   Team,
@@ -532,136 +519,6 @@ export const data = {
   },
 };
 
-// --- termulaa reverse tunnel (tunnel/handler.go) ------------------------------
-
-export const rc = {
-  // GET /rc/api/agents — tunnel.agentsAPI. The logged-in user's currently
-  // connected agents, from live hub state. Only call when the session
-  // advertises `features.rc`: with the feature off this path falls through to
-  // the SPA catch-all and returns index.html with a 200.
-  agents(): Promise<RcAgentsResponse> {
-    return request<RcAgentsResponse>("/rc/api/agents");
-  },
-
-  // POST /rc/api/tokens — tunnel.mintAPI. Mints one pairing token (ttl in
-  // days, capped at 36500). The response token is a secret shown once — never
-  // store it.
-  mintToken(body: MintRcTokenRequest): Promise<MintRcTokenResponse> {
-    return request<MintRcTokenResponse>("/rc/api/tokens", {
-      method: "POST",
-      body: body as unknown as JsonBody,
-    });
-  },
-
-  // POST /rc/api/codes — tunnel.codesAPI. Mints a one-time pairing code
-  // (earlier codes stay valid). The machine redeems it itself with
-  // POST /rc/api/redeem, which the dashboard never calls.
-  mintCode(body: MintRcCodeRequest = {}): Promise<MintRcCodeResponse> {
-    return request<MintRcCodeResponse>("/rc/api/codes", {
-      method: "POST",
-      body: body as unknown as JsonBody,
-    });
-  },
-};
-
-// --- Phone app pairing (ui/apptokens.go) --------------------------------------
-
-// The dashboard side of app pairing. The app-side counterparts —
-// POST /api/app/redeem (code -> token) and POST /api/app/session (token ->
-// cookie) — are called by the Android app, never from here.
-export const app = {
-  // POST /api/app/pair — ui.appPairAPI. Mints a single-use pairing code for
-  // the signed-in user (5-minute TTL; earlier codes stay valid until they expire).
-  pair(): Promise<AppPairResponse> {
-    return request<AppPairResponse>("/api/app/pair", { method: "POST" });
-  },
-
-  // GET /api/app/tokens — ui.appTokensAPI. The user's paired phones.
-  tokens(): Promise<AppTokensResponse> {
-    return request<AppTokensResponse>("/api/app/tokens");
-  },
-
-  // DELETE /api/app/tokens/:id — ui.appTokenAPI. Un-pairs a phone (204). The
-  // phone's next session refresh fails with 401 and it signs itself out.
-  revoke(id: string): Promise<void> {
-    return request<void>(`/api/app/tokens/${encodeURIComponent(id)}`, { method: "DELETE" });
-  },
-};
-
-// --- Notification channels (ui/notifychannels.go) --------------------------
-
-export const notify = {
-  // GET /api/notify/channels — ui.notifyChannelsAPI. The user's channels.
-  list(): Promise<NotifyChannelsResponse> {
-    return request<NotifyChannelsResponse>("/api/notify/channels");
-  },
-
-  // POST /api/notify/channels — ui.notifyChannelsAPI. Makes a channel.
-  create(name: string): Promise<NotifyChannelResponse> {
-    return request<NotifyChannelResponse>("/api/notify/channels", { method: "POST", body: { name } });
-  },
-
-  // POST /api/notify/channels/:id/rotate — ui.notifyChannelAPI. A new address;
-  // the old one stops working at once.
-  rotate(id: string): Promise<NotifyChannelResponse> {
-    return request<NotifyChannelResponse>(`/api/notify/channels/${encodeURIComponent(id)}/rotate`, {
-      method: "POST",
-    });
-  },
-
-  // DELETE /api/notify/channels/:id — ui.notifyChannelAPI. Deletes the channel
-  // and its messages (204).
-  remove(id: string): Promise<void> {
-    return request<void>(`/api/notify/channels/${encodeURIComponent(id)}`, { method: "DELETE" });
-  },
-};
-
-// --- Sync buckets (ui/syncbuckets.go) ---------------------------------------
-
-export const sync = {
-  // GET /api/sync/buckets — ui.syncBucketsAPI. The user's buckets.
-  list(): Promise<SyncBucketsResponse> {
-    return request<SyncBucketsResponse>("/api/sync/buckets");
-  },
-
-  // POST /api/sync/buckets — ui.syncBucketsAPI. Makes a bucket.
-  create(name: string): Promise<SyncBucketResponse> {
-    return request<SyncBucketResponse>("/api/sync/buckets", { method: "POST", body: { name } });
-  },
-
-  // POST /api/sync/buckets/:id/rotate — ui.syncBucketAPI. A new token; the
-  // old one stops working at once.
-  rotate(id: string): Promise<SyncBucketResponse> {
-    return request<SyncBucketResponse>(`/api/sync/buckets/${encodeURIComponent(id)}/rotate`, {
-      method: "POST",
-    });
-  },
-
-  // POST /api/sync/buckets/:id/export — ui.syncBucketAPI. Everything the
-  // server holds for the bucket, still sealed, as JSON lines; the raw
-  // response, for the page to save. 429 with Retry-After past the limits.
-  export(id: string): Promise<Response> {
-    return fetch(`/api/sync/buckets/${encodeURIComponent(id)}/export`, {
-      method: "POST",
-      credentials: "same-origin",
-    });
-  },
-
-  // POST /api/sync/buckets/:id/reset — ui.syncBucketAPI. The server forgets
-  // the bucket's items, its key's sealed copies among them, and takes a new
-  // store id, so the devices are set up again (204). The bucket and its token
-  // stay.
-  reset(id: string): Promise<void> {
-    return request<void>(`/api/sync/buckets/${encodeURIComponent(id)}/reset`, { method: "POST" });
-  },
-
-  // DELETE /api/sync/buckets/:id — ui.syncBucketAPI. Deletes the bucket and
-  // everything synced to it (204).
-  remove(id: string): Promise<void> {
-    return request<void>(`/api/sync/buckets/${encodeURIComponent(id)}`, { method: "DELETE" });
-  },
-};
-
 // --- Admin (super-admin only) ------------------------------------------------
 
 export const admin = {
@@ -728,23 +585,6 @@ export const admin = {
     relink(body: OIDCRelinkRequest): Promise<OIDCRelinkResponse> {
       return request<OIDCRelinkResponse>("/api/admin/oidc/relink", {
         method: "POST",
-        body: body as unknown as JsonBody,
-      });
-    },
-  },
-
-  // ui/admin_rc.go: adminRCAPI.
-  rc: {
-    // GET /api/admin/rc — ui.adminRCAPI. Current reverse-tunnel state.
-    get(): Promise<RCConfigResponse> {
-      return request<RCConfigResponse>("/api/admin/rc");
-    },
-
-    // PUT /api/admin/rc — ui.adminRCAPI. Persists the toggle and applies it to
-    // the running server immediately (disabling closes live tunnels).
-    save(body: SaveRCRequest): Promise<RCConfigResponse> {
-      return request<RCConfigResponse>("/api/admin/rc", {
-        method: "PUT",
         body: body as unknown as JsonBody,
       });
     },

@@ -365,7 +365,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* Same caution strip as the termulaa page's kill-switch note. */
+/* A caution strip. */
 .status-note {
   display: flex;
   gap: 8px;

@@ -1,4 +1,16 @@
 import type { RouteRecordRaw } from "vue-router";
+import { synckoshURL, termulaaURL } from "./elsewhere";
+
+function movedTo(path: string, url: string): RouteRecordRaw {
+  return {
+    path,
+    component: {},
+    beforeEnter: () => {
+      window.location.replace(url);
+      return false;
+    },
+  };
+}
 
 export const routes: RouteRecordRaw[] = [
   { path: "/", redirect: "/directories" },
@@ -10,10 +22,10 @@ export const routes: RouteRecordRaw[] = [
   { path: "/directories/:dirId/graph", name: "directory-graph", component: () => import("./pages/DirGraph.vue") },
   { path: "/tasks", name: "tasks", component: () => import("./pages/Tasks.vue") },
   { path: "/connectors", name: "connectors", component: () => import("./pages/Connectors.vue") },
-  { path: "/sync-buckets", name: "sync-buckets", component: () => import("./pages/SyncBuckets.vue") },
-  { path: "/notifications", name: "notifications", component: () => import("./pages/Notifications.vue") },
   { path: "/activity", name: "activity", component: () => import("./pages/Activity.vue") },
-  { path: "/termulaa", name: "termulaa", component: () => import("./pages/Termulaa.vue") },
+  movedTo("/termulaa", termulaaURL),
+  movedTo("/notifications", termulaaURL),
+  movedTo("/sync-buckets", synckoshURL),
   { path: "/invite/:token", name: "invite", component: () => import("./pages/InviteAccept.vue") },
   { path: "/:pathMatch(.*)*", redirect: "/directories" },
 ];

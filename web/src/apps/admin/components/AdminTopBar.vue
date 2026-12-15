@@ -16,10 +16,6 @@
         <MIcon name="plug" />
         <span>SSO</span>
       </router-link>
-      <router-link class="admin-tab" active-class="on" to="/termulaa" title="Remote terminals">
-        <MIcon name="terminal" />
-        <span>termulaa</span>
-      </router-link>
       <router-link class="admin-tab" active-class="on" to="/doctrines" title="Doctrines">
         <MIcon name="info" />
         <span>Doctrines</span>
