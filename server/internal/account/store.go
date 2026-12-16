@@ -282,7 +282,11 @@ func (s *Store) Init(ctx context.Context) error {
 	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (?, ?)`, latestSchemaVersion, nowString()); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	// Last, as it copies each user's identity from the columns filled above.
+	return s.Users.Init(ctx)
 }
 
 // ensureUserColumns adds OIDC columns to the users table when upgrading an

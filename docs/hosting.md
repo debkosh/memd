@@ -31,6 +31,10 @@ ignores the last line and keeps them in `~/Library/Application Support/memd/loca
 ./memd user add asha            # has memory and agents
 ```
 
+Someone who signs in a new way, such as Google after a password, gets the account that already has
+their verified email or phone number. For an account with a password, say what its email is with
+`memd user email NAME EMAIL`.
+
 The first command makes the database. Both ask for a password. `./memd user`
 lists the other commands.
 
